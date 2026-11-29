@@ -101,24 +101,14 @@ export function installScene(app, world) {
   };
 
   world.rollShopOffers = function rollShopOffers() {
-    const pool = app.shuffleArray(world.getUnownedCarIds());
-    const picked = pool.slice(0, world.SHOP_OFFER_COUNT);
-    world.shopOffers = picked.map(world.makeCarOffer);
+    world.shopOffers = [];
+    world.ensureDailyFreeOffer();
     world.padShopOffersWithItems();
     world.ensureOvalTicketOffer();
     world.shopIndex = 0;
   };
 
   world.pickReplacementOffer = function pickReplacementOffer() {
-    const inOffers = world.shopOffers
-      .filter(function (o) {
-        return o.kind === "car";
-      })
-      .map(function (o) {
-        return o.carId;
-      });
-    const pool = app.shuffleArray(world.getUnownedCarIds(inOffers));
-    if (pool.length) return world.makeCarOffer(pool[0]);
     return world.pickRandomFillerOffer();
   };
 
@@ -158,7 +148,7 @@ export function installScene(app, world) {
       emptyEl.textContent =
         app.hasPendingCoinMultiplier() || app.hasPendingCalibratedTire()
           ? "Sem ofertas — use seus itens na próxima corrida!"
-          : "Sem ofertas agora — você já tem todos!";
+          : "Sem ofertas agora — volte amanhã para o prêmio grátis!";
       buyBtn.disabled = true;
       buyBtn.textContent = "Comprar";
       prevBtn.style.visibility = "hidden";
@@ -172,8 +162,16 @@ export function installScene(app, world) {
 
     const offer = world.shopOffers[world.shopIndex];
     const canAfford = app.coins >= offer.price;
+    const isDailyFree = offer.kind === "daily-free";
 
-    if (world.isItemOffer(offer)) {
+    if (isDailyFree) {
+      const canClaimDaily = world.canClaimDailyReward();
+      nameEl.textContent = offer.name;
+      rarityEl.textContent = canClaimDaily
+        ? "1 por dia"
+        : "Você já resgatou seu prêmio hoje";
+      rarityEl.style.color = canClaimDaily ? offer.color : "#b8f3ff";
+    } else if (world.isItemOffer(offer)) {
       const item = world.SHOP_FILLER_ITEMS[offer.itemId];
       nameEl.textContent = item.name;
       rarityEl.textContent = item.blurb;
@@ -188,13 +186,20 @@ export function installScene(app, world) {
       rarityEl.style.color = rarity ? rarity.color : "#b8f3ff";
     }
 
-    priceEl.textContent = offer.price + " moedas";
-    priceEl.classList.toggle("cant-afford", !canAfford);
+    if (isDailyFree) {
+      const canClaimDaily = world.canClaimDailyReward();
+      priceEl.textContent = "Grátis";
+      priceEl.classList.remove("cant-afford");
+      buyBtn.disabled = !canClaimDaily;
+      buyBtn.textContent = canClaimDaily ? "Resgatar" : "Resgatado hoje";
+    } else {
+      priceEl.textContent = offer.price + " moedas";
+      priceEl.classList.toggle("cant-afford", !canAfford);
+      buyBtn.disabled = !canAfford;
+      buyBtn.textContent = canAfford ? "Comprar" : "Sem moedas";
+    }
     indexEl.textContent =
       "Oferta " + (world.shopIndex + 1) + " / " + world.shopOffers.length;
-
-    buyBtn.disabled = !canAfford;
-    buyBtn.textContent = canAfford ? "Comprar" : "Sem moedas";
 
     world.shopOffers.forEach(function (_offer, i) {
       const dot = document.createElement("button");
@@ -229,7 +234,13 @@ export function installScene(app, world) {
       world.shopOffers.length;
     const offer = world.shopOffers[world.shopIndex];
 
-    if (world.isItemOffer(offer)) {
+    if (offer.kind === "daily-free") {
+      world.shopPreviewId = null;
+      if (world.player.carModelId !== world.equippedCarId) {
+        world.rebuildPlayerCar(world.equippedCarId, { saveEquip: true });
+      }
+      world.showShopItemPreview("daily-free");
+    } else if (world.isItemOffer(offer)) {
       world.shopPreviewId = null;
       if (world.player.carModelId !== world.equippedCarId) {
         world.rebuildPlayerCar(world.equippedCarId, { saveEquip: true });
@@ -257,21 +268,28 @@ export function installScene(app, world) {
     if (!world.shopOpen || !world.inMenu || app.perfTestRunning) return;
     const offer = world.shopOffers[world.shopIndex];
     if (!offer) return;
+    if (offer.kind === "daily-free") {
+      if (!world.canClaimDailyReward()) {
+        world.showShopRewardToast("Você já resgatou seu prêmio de hoje.");
+        return;
+      }
+      world.claimDailyReward();
+      world.showShopOfferAt(world.shopIndex);
+      return;
+    }
     if (app.coins < offer.price) return;
 
+    let postPurchase = null;
     if (world.isItemOffer(offer)) {
       const item = world.SHOP_FILLER_ITEMS[offer.itemId];
       if (!item || !item.canOffer()) return;
       app.coins -= offer.price;
       app.saveCoins(app.coins);
-      item.activate();
+      postPurchase = item.activate();
       app.refreshMoneyLabel();
     } else {
-      if (app.loadOwnedCars().indexOf(offer.carId) !== -1) return;
-      app.coins -= offer.price;
-      app.saveCoins(app.coins);
-      app.refreshMoneyLabel();
-      app.purchaseCar(offer.carId);
+      // Carros não são mais vendidos diretamente na loja.
+      return;
     }
 
     const boughtItemId = world.isItemOffer(offer) ? offer.itemId : null;
@@ -295,6 +313,12 @@ export function installScene(app, world) {
     }
 
     world.ensureOvalTicketOffer();
+    if (postPurchase && typeof postPurchase.then === "function") {
+      postPurchase.then(function () {
+        world.showShopOfferAt(world.shopIndex);
+      });
+      return;
+    }
     world.showShopOfferAt(world.shopIndex);
   };
 
@@ -311,6 +335,233 @@ export function installScene(app, world) {
     panel.setAttribute("aria-hidden", "false");
     world.showShopOfferAt(0, { resetView: false });
     world.syncMobileControlsVisibility();
+  };
+
+  world.resolveDailyReward = function resolveDailyReward() {
+    const options = [
+      {
+        apply: function () {
+          app.fichas += 10;
+          app.saveFichas(app.fichas);
+          return "+10 fichas";
+        },
+      },
+      {
+        apply: function () {
+          app.coins += 50;
+          app.saveCoins(app.coins);
+          return "+50 moedas";
+        },
+      },
+      {
+        apply: function () {
+          app.fichas += 5;
+          app.saveFichas(app.fichas);
+          return "+5 fichas";
+        },
+      },
+      {
+        apply: function () {
+          app.coins += 15;
+          app.saveCoins(app.coins);
+          return "+15 moedas";
+        },
+      },
+      {
+        apply: function () {
+          app.activateCalibratedTire();
+          return "Pneu calibrado";
+        },
+      },
+    ];
+    return options[Math.floor(Math.random() * options.length)];
+  };
+
+  world.getDailyStamp = function getDailyStamp() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return y + "-" + m + "-" + day;
+  };
+
+  world.canClaimDailyReward = function canClaimDailyReward() {
+    return (
+      localStorage.getItem(world.SHOP_DAILY_REWARD_CLAIM_KEY) !==
+      world.getDailyStamp()
+    );
+  };
+
+  world.ensureDailyFreeOffer = function ensureDailyFreeOffer() {
+    const alreadyPresent = world.shopOffers.some(function (offer) {
+      return offer.kind === "daily-free";
+    });
+    if (alreadyPresent) return;
+    world.shopOffers.unshift({
+      kind: "daily-free",
+      name: "Prêmio grátis",
+      blurb: "1 por dia",
+      color: "#ffd24a",
+      price: 0,
+    });
+  };
+
+  world.claimDailyReward = function claimDailyReward() {
+    const reward = world.resolveDailyReward();
+    const rewardLabel = reward.apply();
+    localStorage.setItem(
+      world.SHOP_DAILY_REWARD_CLAIM_KEY,
+      world.getDailyStamp()
+    );
+    app.refreshMoneyLabel();
+    world.showShopRewardToast("Prêmio grátis recebido: " + rewardLabel);
+  };
+
+  world.pickNeonBoxCarReward = function pickNeonBoxCarReward() {
+    const owned = app.loadOwnedCars();
+    const commonPool = Object.keys(window.NEON_RUSH_CARS || {}).filter(
+      function (carId) {
+        const car = window.NEON_RUSH_CARS[carId];
+        return car && car.rarity === "common" && owned.indexOf(carId) === -1;
+      }
+    );
+    if (!commonPool.length) return null;
+    const picked = commonPool[Math.floor(Math.random() * commonPool.length)];
+    return { type: "car-common", carId: picked };
+  };
+
+  world.rollNeonBoxReward = function rollNeonBoxReward() {
+    const roll = Math.random() * 100;
+    if (roll < 3) {
+      const carReward = world.pickNeonBoxCarReward();
+      if (carReward) return carReward;
+      return { type: "coins", amount: 100 };
+    }
+    if (roll < 18) return { type: "oval-ticket", amount: 1 };
+    if (roll < 35) return { type: "coins", amount: 50 };
+    if (roll < 60) return { type: "fichas", amount: 10 };
+    if (roll < 85) return { type: "coins", amount: 100 };
+    return { type: "coins", amount: 100 };
+  };
+
+  world.getNeonBoxRewardLabel = function getNeonBoxRewardLabel(reward) {
+    if (!reward) return "Prêmio misterioso";
+    if (reward.type === "car-common") {
+      const def = app.getCarDef(reward.carId);
+      return "Carro comum: " + def.name;
+    }
+    if (reward.type === "oval-ticket") return "Ticket Neon Oval";
+    if (reward.type === "fichas") return "+" + reward.amount + " fichas";
+    if (reward.type === "coins") return "+" + reward.amount + " moedas";
+    return "Prêmio misterioso";
+  };
+
+  world.applyNeonBoxReward = function applyNeonBoxReward(reward) {
+    if (!reward) return;
+    if (reward.type === "car-common") {
+      app.purchaseCar(reward.carId);
+      return;
+    }
+    if (reward.type === "oval-ticket") {
+      app.activateOvalTicket();
+      return;
+    }
+    if (reward.type === "fichas") {
+      app.fichas += reward.amount;
+      app.saveFichas(app.fichas);
+      return;
+    }
+    if (reward.type === "coins") {
+      app.coins += reward.amount;
+      app.saveCoins(app.coins);
+    }
+  };
+
+  world.ensureNeonBoxOverlay = function ensureNeonBoxOverlay() {
+    let overlay = document.getElementById("neonBoxOverlay");
+    if (overlay) return overlay;
+    overlay = document.createElement("div");
+    overlay.id = "neonBoxOverlay";
+    overlay.innerHTML =
+      '<div class="neon-box-panel">' +
+      '<div class="neon-box-title">CAIXA NEON</div>' +
+      '<div class="neon-box-visual">' +
+      '<div class="nb-box"></div>' +
+      '<div class="nb-glow"></div>' +
+      "</div>" +
+      '<div class="neon-box-reward" id="neonBoxRewardText">Clique na caixa para abrir</div>' +
+      "</div>";
+    document.body.appendChild(overlay);
+    return overlay;
+  };
+
+  world.playNeonBoxOpening = function playNeonBoxOpening(reward) {
+    return new Promise(function (resolve) {
+      const overlay = world.ensureNeonBoxOverlay();
+      const rewardEl = document.getElementById("neonBoxRewardText");
+      const boxEl = overlay ? overlay.querySelector(".nb-box") : null;
+      if (!overlay || !rewardEl) {
+        world.applyNeonBoxReward(reward);
+        app.refreshMoneyLabel();
+        app.refreshAccountStats();
+        resolve();
+        return;
+      }
+      overlay.classList.remove("reveal");
+      overlay.classList.add("waiting-open");
+      overlay.classList.add("show");
+      rewardEl.textContent = "Clique na caixa para abrir";
+
+      let opened = false;
+      function openNow() {
+        if (opened) return;
+        opened = true;
+        overlay.classList.remove("waiting-open");
+        rewardEl.textContent = "Abrindo...";
+        if (boxEl) boxEl.removeEventListener("click", openNow);
+
+        setTimeout(function () {
+          world.applyNeonBoxReward(reward);
+          app.refreshMoneyLabel();
+          app.refreshAccountStats();
+          rewardEl.textContent = world.getNeonBoxRewardLabel(reward);
+          overlay.classList.add("reveal");
+        }, 900);
+
+        setTimeout(function () {
+          overlay.classList.remove("show", "reveal", "waiting-open");
+          resolve();
+        }, 4300);
+      }
+
+      if (boxEl) {
+        boxEl.addEventListener("click", openNow);
+      } else {
+        openNow();
+      }
+      /* safety: keep flow moving if click listener fails on some environment */
+      setTimeout(function () {
+        if (!opened) openNow();
+      }, 12000);
+    });
+  };
+
+  world.showShopRewardToast = function showShopRewardToast(text) {
+    let toast = document.getElementById("shopRewardToast");
+    if (!toast) {
+      toast = document.createElement("div");
+      toast.id = "shopRewardToast";
+      toast.className = "shop-reward-toast";
+      document.body.appendChild(toast);
+    }
+    toast.textContent = text;
+    toast.classList.add("show");
+    if (world.shopRewardToastTimer) {
+      clearTimeout(world.shopRewardToastTimer);
+    }
+    world.shopRewardToastTimer = setTimeout(function () {
+      toast.classList.remove("show");
+    }, 5000);
   };
 
   world.closeShop = function closeShop(options) {
@@ -336,23 +587,26 @@ export function installScene(app, world) {
 }
 
 export function initializeShop(app, world) {
+  world.SHOP_DAILY_REWARD_CLAIM_KEY = "neonRush.shop.dailyClaim";
   world.SHOP_OFFER_COUNT = 5;
   world.shopOffers = [];
   world.shopIndex = 0;
   world.shopPreviewId = null;
   world.shopItemPreview = null;
   world.shopItemPreviewId = null;
+  world.shopRewardToastTimer = null;
   world.SHOP_FILLER_ITEMS = {
     multiplier: {
       id: "multiplier",
       name: "Multiplicador ×3",
       color: "#39ff9f",
       blurb: "Próxima corrida: moedas ×3",
+      stackable: true,
       rollPrice: function () {
         return app.COIN_MULTIPLIER_PRICE;
       },
       canOffer: function () {
-        return !app.hasPendingCoinMultiplier();
+        return true;
       },
       activate: app.activateCoinMultiplier,
     },
@@ -362,6 +616,7 @@ export function initializeShop(app, world) {
       color: "#7ec8ff",
       blurb:
         "Próxima corrida: vel. máx. +" + app.CALIBRATED_TIRE_BONUS_PCT + "%",
+      stackable: true,
       rollPrice: function () {
         return app.rollPriceBetween(
           app.CALIBRATED_TIRE_PRICE_MIN,
@@ -369,7 +624,7 @@ export function initializeShop(app, world) {
         );
       },
       canOffer: function () {
-        return !app.hasPendingCalibratedTire();
+        return true;
       },
       activate: app.activateCalibratedTire,
     },
@@ -391,6 +646,22 @@ export function initializeShop(app, world) {
         if (typeof app.refreshTrackLabel === "function") {
           app.refreshTrackLabel();
         }
+      },
+    },
+    "neon-box": {
+      id: "neon-box",
+      name: "Caixa Neon",
+      color: "#7ec8ff",
+      blurb: "Abra para 1 prêmio",
+      rollPrice: function () {
+        return 70;
+      },
+      canOffer: function () {
+        return true;
+      },
+      activate: function () {
+        const reward = world.rollNeonBoxReward();
+        return world.playNeonBoxOpening(reward);
       },
     },
   };

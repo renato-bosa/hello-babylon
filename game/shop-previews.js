@@ -1,6 +1,245 @@
 // Sistema: shop-previews. Dependências compartilhadas recebidas explicitamente.
 
 export function installApp(app) {
+  app.createNeonBoxItemPreview = function createNeonBoxItemPreview(scene, id) {
+    const root = new BABYLON.TransformNode("shopItem_" + id, scene);
+
+    const boxMat = new BABYLON.StandardMaterial("neonBoxMat_" + id, scene);
+    boxMat.diffuseColor = new BABYLON.Color3(0.15, 0.45, 1);
+    boxMat.emissiveColor = new BABYLON.Color3(0.08, 0.24, 0.65);
+    boxMat.specularColor = new BABYLON.Color3(0.65, 0.82, 1);
+
+    const trimMat = app.makeNeonMaterial(
+      "neonBoxTrim_" + id,
+      scene,
+      new BABYLON.Color3(0.15, 0.9, 1),
+      1.05
+    );
+
+    const darkMat = new BABYLON.StandardMaterial("neonBoxDark_" + id, scene);
+    darkMat.diffuseColor = new BABYLON.Color3(0.05, 0.08, 0.14);
+    darkMat.emissiveColor = new BABYLON.Color3(0.02, 0.04, 0.08);
+
+    const pedestal = BABYLON.MeshBuilder.CreateCylinder(
+      "neonBoxPed_" + id,
+      { diameter: 2.25, height: 0.16, tessellation: 32 },
+      scene
+    );
+    pedestal.position.y = 0.08;
+    pedestal.material = darkMat;
+    pedestal.parent = root;
+
+    const ring = BABYLON.MeshBuilder.CreateTorus(
+      "neonBoxRing_" + id,
+      { diameter: 2.1, thickness: 0.08, tessellation: 38 },
+      scene
+    );
+    ring.position.y = 0.17;
+    ring.material = trimMat;
+    ring.parent = root;
+
+    const box = BABYLON.MeshBuilder.CreateBox(
+      "neonBox_" + id,
+      { width: 1.35, height: 1.1, depth: 1.35 },
+      scene
+    );
+    box.position.y = 0.75;
+    box.material = boxMat;
+    box.parent = root;
+
+    const lid = BABYLON.MeshBuilder.CreateBox(
+      "neonBoxLid_" + id,
+      { width: 1.45, height: 0.18, depth: 1.45 },
+      scene
+    );
+    lid.position.y = 1.37;
+    lid.material = trimMat;
+    lid.parent = root;
+
+    const stripeV = BABYLON.MeshBuilder.CreateBox(
+      "neonBoxStripeV_" + id,
+      { width: 0.15, height: 1.0, depth: 0.12 },
+      scene
+    );
+    stripeV.position.set(0, 0.75, 0.68);
+    stripeV.material = trimMat;
+    stripeV.parent = root;
+
+    const stripeH = BABYLON.MeshBuilder.CreateBox(
+      "neonBoxStripeH_" + id,
+      { width: 1.0, height: 0.12, depth: 0.12 },
+      scene
+    );
+    stripeH.position.set(0, 0.75, 0.68);
+    stripeH.material = trimMat;
+    stripeH.parent = root;
+
+    const badge = BABYLON.MeshBuilder.CreatePlane(
+      "neonBoxBadge_" + id,
+      { width: 1.65, height: 0.68 },
+      scene
+    );
+    badge.position.y = 2.05;
+    badge.billboardMode = BABYLON.Mesh.BILLBOARDMODE_Y;
+    const badgeMat = new BABYLON.StandardMaterial("neonBoxBadgeMat_" + id, scene);
+    const badgeTex = new BABYLON.DynamicTexture(
+      "neonBoxBadgeTex_" + id,
+      { width: 320, height: 130 },
+      scene,
+      false
+    );
+    badgeTex.hasAlpha = true;
+    const ctx = badgeTex.getContext();
+    ctx.clearRect(0, 0, 320, 130);
+    ctx.fillStyle = "rgba(6, 14, 30, 0.92)";
+    ctx.strokeStyle = "#4fd8ff";
+    ctx.lineWidth = 10;
+    ctx.fillRect(10, 10, 300, 110);
+    ctx.strokeRect(10, 10, 300, 110);
+    badgeTex.drawText(
+      "CAIXA NEON",
+      null,
+      84,
+      "bold 34px sans-serif",
+      "#b8f3ff",
+      null,
+      true,
+      true
+    );
+    badgeMat.diffuseTexture = badgeTex;
+    badgeMat.emissiveTexture = badgeTex;
+    badgeMat.opacityTexture = badgeTex;
+    badgeMat.backFaceCulling = false;
+    badgeMat.disableLighting = true;
+    badge.material = badgeMat;
+    badge.parent = root;
+
+    return root;
+  };
+
+  app.createDailyRewardItemPreview = function createDailyRewardItemPreview(scene, id) {
+    const root = new BABYLON.TransformNode("shopItem_" + id, scene);
+
+    const baseMat = new BABYLON.StandardMaterial("dailyBase_" + id, scene);
+    baseMat.diffuseColor = new BABYLON.Color3(0.08, 0.08, 0.12);
+    baseMat.emissiveColor = new BABYLON.Color3(0.03, 0.03, 0.05);
+
+    const ringMat = app.makeNeonMaterial(
+      "dailyRing_" + id,
+      scene,
+      new BABYLON.Color3(1, 0.35, 0.2),
+      0.95
+    );
+    const redMat = new BABYLON.StandardMaterial("dailyRed_" + id, scene);
+    redMat.diffuseColor = new BABYLON.Color3(0.8, 0.15, 0.12);
+    redMat.emissiveColor = new BABYLON.Color3(0.35, 0.07, 0.06);
+
+    const goldMat = new BABYLON.StandardMaterial("dailyGold_" + id, scene);
+    goldMat.diffuseColor = new BABYLON.Color3(0.95, 0.75, 0.2);
+    goldMat.emissiveColor = new BABYLON.Color3(0.35, 0.22, 0.05);
+
+    const base = BABYLON.MeshBuilder.CreateCylinder(
+      "dailyBaseMesh_" + id,
+      { diameter: 2.5, height: 0.2, tessellation: 40 },
+      scene
+    );
+    base.position.y = 0.1;
+    base.material = baseMat;
+    base.parent = root;
+
+    const wheel = new BABYLON.TransformNode("dailyWheel_" + id, scene);
+    wheel.position.y = 0.34;
+    wheel.parent = root;
+
+    const disk = BABYLON.MeshBuilder.CreateCylinder(
+      "dailyDisk_" + id,
+      { diameter: 2.0, height: 0.16, tessellation: 40 },
+      scene
+    );
+    disk.material = redMat;
+    disk.parent = wheel;
+
+    const ring = BABYLON.MeshBuilder.CreateTorus(
+      "dailyRingMesh_" + id,
+      { diameter: 2.08, thickness: 0.09, tessellation: 42 },
+      scene
+    );
+    ring.material = ringMat;
+    ring.parent = wheel;
+
+    for (let i = 0; i < 8; i++) {
+      const spoke = BABYLON.MeshBuilder.CreateBox(
+        "dailySpoke_" + id + "_" + i,
+        { width: 0.06, height: 0.09, depth: 0.82 },
+        scene
+      );
+      spoke.position.y = 0.08;
+      spoke.rotation.y = (i * Math.PI) / 4;
+      spoke.material = goldMat;
+      spoke.parent = wheel;
+    }
+
+    const pointer = BABYLON.MeshBuilder.CreateBox(
+      "dailyPointer_" + id,
+      { width: 0.22, height: 0.18, depth: 0.5 },
+      scene
+    );
+    pointer.position.set(0, 0.68, 1.2);
+    pointer.material = goldMat;
+    pointer.parent = root;
+
+    const center = BABYLON.MeshBuilder.CreateCylinder(
+      "dailyCenter_" + id,
+      { diameter: 0.34, height: 0.2, tessellation: 18 },
+      scene
+    );
+    center.position.y = 0.08;
+    center.material = goldMat;
+    center.parent = wheel;
+
+    const badge = BABYLON.MeshBuilder.CreatePlane(
+      "dailyBadge_" + id,
+      { width: 1.9, height: 0.78 },
+      scene
+    );
+    badge.position.y = 1.9;
+    badge.billboardMode = BABYLON.Mesh.BILLBOARDMODE_Y;
+    const badgeMat = new BABYLON.StandardMaterial("dailyBadgeMat_" + id, scene);
+    const badgeTex = new BABYLON.DynamicTexture(
+      "dailyBadgeTex_" + id,
+      { width: 320, height: 132 },
+      scene,
+      false
+    );
+    badgeTex.hasAlpha = true;
+    const ctx = badgeTex.getContext();
+    ctx.clearRect(0, 0, 320, 132);
+    ctx.fillStyle = "rgba(24, 6, 6, 0.92)";
+    ctx.strokeStyle = "#ff8a80";
+    ctx.lineWidth = 10;
+    ctx.fillRect(10, 10, 300, 112);
+    ctx.strokeRect(10, 10, 300, 112);
+    badgeTex.drawText(
+      "PREMIO GRATIS",
+      null,
+      84,
+      "bold 36px sans-serif",
+      "#ffd2cf",
+      null,
+      true,
+      true
+    );
+    badgeMat.diffuseTexture = badgeTex;
+    badgeMat.emissiveTexture = badgeTex;
+    badgeMat.opacityTexture = badgeTex;
+    badgeMat.backFaceCulling = false;
+    badgeMat.disableLighting = true;
+    badge.material = badgeMat;
+    badge.parent = root;
+
+    return root;
+  };
+
   app.createMultiplierItemPreview = function createMultiplierItemPreview(scene, id) {
     const root = new BABYLON.TransformNode("shopItem_" + id, scene);
 
@@ -330,6 +569,12 @@ export function installApp(app) {
   };
 
   app.createShopItemPreview = function createShopItemPreview(scene, itemId) {
+    if (itemId === "daily-free") {
+      return app.createDailyRewardItemPreview(scene, itemId);
+    }
+    if (itemId === "neon-box") {
+      return app.createNeonBoxItemPreview(scene, itemId);
+    }
     if (itemId === "calibrated-tire") {
       return app.createCalibratedTireItemPreview(scene, itemId);
     }

@@ -23,38 +23,57 @@ export function installApp(app) {
 
   app.loadPendingCoinMultiplier = function loadPendingCoinMultiplier() {
     const saved = parseInt(
-      localStorage.getItem(app.COIN_MULTIPLIER_KEY) || "1",
+      localStorage.getItem(app.COIN_MULTIPLIER_KEY) || "0",
       10
     );
-    return saved > 1 ? saved : 1;
+    if (!Number.isFinite(saved) || saved <= 0) return 0;
+    // Migração: formato antigo salvava "3" para uma única carga.
+    if (saved === app.COIN_MULTIPLIER_VALUE) return 1;
+    return saved;
   };
 
-  app.savePendingCoinMultiplier = function savePendingCoinMultiplier(mult) {
-    if (mult > 1) {
-      localStorage.setItem(app.COIN_MULTIPLIER_KEY, String(mult));
+  app.savePendingCoinMultiplier = function savePendingCoinMultiplier(charges) {
+    if (charges > 0) {
+      localStorage.setItem(
+        app.COIN_MULTIPLIER_KEY,
+        String(Math.max(0, charges | 0))
+      );
     } else {
       localStorage.removeItem(app.COIN_MULTIPLIER_KEY);
     }
   };
 
   app.hasPendingCoinMultiplier = function hasPendingCoinMultiplier() {
-    return app.loadPendingCoinMultiplier() > 1;
+    return app.loadPendingCoinMultiplier() > 0;
   };
 
   app.activateCoinMultiplier = function activateCoinMultiplier() {
-    app.savePendingCoinMultiplier(app.COIN_MULTIPLIER_VALUE);
+    app.savePendingCoinMultiplier(app.loadPendingCoinMultiplier() + 1);
+  };
+
+  app.loadPendingCalibratedTireCount = function loadPendingCalibratedTireCount() {
+    const saved = parseInt(localStorage.getItem(app.CALIBRATED_TIRE_KEY) || "0", 10);
+    if (!Number.isFinite(saved) || saved <= 0) return 0;
+    // Migração: formato antigo era "1".
+    return saved;
   };
 
   app.hasPendingCalibratedTire = function hasPendingCalibratedTire() {
-    return localStorage.getItem(app.CALIBRATED_TIRE_KEY) === "1";
+    return app.loadPendingCalibratedTireCount() > 0;
   };
 
   app.activateCalibratedTire = function activateCalibratedTire() {
-    localStorage.setItem(app.CALIBRATED_TIRE_KEY, "1");
+    const next = app.loadPendingCalibratedTireCount() + 1;
+    localStorage.setItem(app.CALIBRATED_TIRE_KEY, String(next));
   };
 
   app.consumeCalibratedTire = function consumeCalibratedTire() {
-    localStorage.removeItem(app.CALIBRATED_TIRE_KEY);
+    const next = app.loadPendingCalibratedTireCount() - 1;
+    if (next > 0) {
+      localStorage.setItem(app.CALIBRATED_TIRE_KEY, String(next));
+    } else {
+      localStorage.removeItem(app.CALIBRATED_TIRE_KEY);
+    }
   };
 
   app.rollPriceBetween = function rollPriceBetween(min, max) {
@@ -173,12 +192,17 @@ export function installApp(app) {
     }
     const multBadge = document.getElementById("multiplierBadge");
     if (multBadge) {
-      multBadge.hidden = !app.hasPendingCoinMultiplier();
+      const charges = app.loadPendingCoinMultiplier();
+      multBadge.textContent =
+        "×" + app.COIN_MULTIPLIER_VALUE + " próximas (" + charges + ")";
+      multBadge.hidden = charges <= 0;
     }
     const tireBadge = document.getElementById("tireBadge");
     if (tireBadge) {
-      tireBadge.textContent = "Pneu +" + app.CALIBRATED_TIRE_BONUS_PCT + "%";
-      tireBadge.hidden = !app.hasPendingCalibratedTire();
+      const charges = app.loadPendingCalibratedTireCount();
+      tireBadge.textContent =
+        "Pneu +" + app.CALIBRATED_TIRE_BONUS_PCT + "% (" + charges + ")";
+      tireBadge.hidden = charges <= 0;
     }
     if (typeof app.refreshPlayButton === "function") {
       app.refreshPlayButton();
@@ -424,11 +448,12 @@ export function installApp(app) {
   app.rewardCoinsForPlace = function rewardCoinsForPlace(place) {
     const table = app.getCoinRewardsForActiveTrack();
     const base = table[place] || 0;
-    const multiplier = app.loadPendingCoinMultiplier();
+    const multCharges = app.loadPendingCoinMultiplier();
+    const multiplier = multCharges > 0 ? app.COIN_MULTIPLIER_VALUE : 1;
     const gained = base * multiplier;
     const from = app.coins;
-    if (multiplier > 1) {
-      app.savePendingCoinMultiplier(1);
+    if (multCharges > 0) {
+      app.savePendingCoinMultiplier(multCharges - 1);
     }
     if (gained > 0) {
       app.coins += gained;
@@ -592,11 +617,15 @@ export function installApp(app) {
     if (ticketsEl) ticketsEl.textContent = String(app.getOvalTickets());
     if (boostRow && boostEl) {
       const boosts = [];
-      if (app.hasPendingCoinMultiplier()) {
-        boosts.push("Moedas ×" + app.COIN_MULTIPLIER_VALUE);
+      const multCharges = app.loadPendingCoinMultiplier();
+      if (multCharges > 0) {
+        boosts.push("Moedas ×" + app.COIN_MULTIPLIER_VALUE + " (" + multCharges + ")");
       }
-      if (app.hasPendingCalibratedTire()) {
-        boosts.push("Pneu +" + app.CALIBRATED_TIRE_BONUS_PCT + "%");
+      const tireCharges = app.loadPendingCalibratedTireCount();
+      if (tireCharges > 0) {
+        boosts.push(
+          "Pneu +" + app.CALIBRATED_TIRE_BONUS_PCT + "% (" + tireCharges + ")"
+        );
       }
       if (boosts.length) {
         boostEl.textContent = boosts.join(" · ");
