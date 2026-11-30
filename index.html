@@ -34,11 +34,17 @@
       </div>
 
       <aside class="menu-rail hit" aria-label="Opções">
+        <div class="menu-currency" aria-label="Saldo">
+          <div class="menu-money-value" title="Moedas">
+            <span id="moneyLabel">0</span>
+          </div>
+          <div class="menu-ficha-value" title="Fichas">
+            <span id="fichaLabel">0</span>
+          </div>
+        </div>
         <button type="button" class="rail-btn" id="btnAccount" title="Ver detalhes da conta">
           <span class="icon">◎</span>
           Conta
-          <span id="moneyLabel" class="account-meta">0</span>
-          <span id="fichaLabel" class="account-meta">0</span>
           <span id="carsCollectionLabel" class="account-meta">1/1</span>
           <span id="winsLabel" class="account-meta">0</span>
           <span id="ticketBadge" class="boost-badge ticket account-meta" hidden>Ticket ×0</span>
@@ -77,9 +83,9 @@
         </div>
         <button type="button" class="play-btn" id="btnStartRace">JOGAR</button>
         <button type="button" id="btnMultiplayer">MULTIPLAYER</button>
-        <p id="equippedCarLabel" class="menu-hint"></p>
         <button type="button" id="debugPerfBtn">Teste FPS (diagnóstico)</button>
         <button type="button" id="debugBotBenchBtn">Teste Bots (4× pista)</button>
+        <div id="debugFps">-- FPS</div>
       </div>
     </div>
     <dialog id="mpDialog" aria-labelledby="mpTitle">
@@ -160,18 +166,10 @@
         <div class="account-header">
           <div class="account-header-text">
             <h2>CONTA</h2>
-            <p>Moedas, coleção e progresso</p>
+            <p>Coleção, vitórias e bônus</p>
           </div>
         </div>
         <div class="account-card">
-          <div class="account-detail">
-            <span>Moedas</span>
-            <strong id="accountCoinsDetail">0</strong>
-          </div>
-          <div class="account-detail">
-            <span>Fichas</span>
-            <strong id="accountFichasDetail">0</strong>
-          </div>
           <div class="account-detail">
             <span>Carros</span>
             <strong id="accountCarsDetail">1/1</strong>
@@ -261,7 +259,6 @@
       <p id="rankingEstimateNote" hidden>≈ Tempo de chegada estimado.</p>
       <p id="rankingHint">Pressione Enter ou Espaço para voltar ao menu</p>
     </div>
-    <div id="debugFps">-- FPS</div>
     <canvas id="renderCanvas"></canvas>
 
     <button

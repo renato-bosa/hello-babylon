@@ -208,7 +208,7 @@ export function installApp(app) {
       app.refreshPlayButton();
     }
     if (typeof app.refreshAccountPanel === "function") {
-      app.refreshAccountPanel(displayCoins);
+      app.refreshAccountPanel();
     }
   };
 
@@ -596,19 +596,12 @@ export function installApp(app) {
     }
   };
 
-  app.refreshAccountPanel = function refreshAccountPanel(displayCoins) {
-    const coinsEl = document.getElementById("accountCoinsDetail");
-    const fichasEl = document.getElementById("accountFichasDetail");
+  app.refreshAccountPanel = function refreshAccountPanel() {
     const carsEl = document.getElementById("accountCarsDetail");
     const winsEl = document.getElementById("accountWinsDetail");
     const ticketsEl = document.getElementById("accountTicketsDetail");
     const boostRow = document.getElementById("accountBoostRow");
     const boostEl = document.getElementById("accountBoostDetail");
-    if (coinsEl) {
-      const shown = displayCoins != null ? displayCoins : app.coins;
-      coinsEl.textContent = String(shown);
-    }
-    if (fichasEl) fichasEl.textContent = String(app.fichas || 0);
     if (carsEl) {
       carsEl.textContent =
         app.loadOwnedCars().length + "/" + app.getTotalCarsCount();
@@ -659,15 +652,7 @@ export function installApp(app) {
   };
 
   app.refreshEquippedCarLabel = function refreshEquippedCarLabel() {
-    const label = document.getElementById("equippedCarLabel");
-    if (!label) return;
-    const def = app.getCarDef(app.loadEquippedCarId());
-    const rarity =
-      window.NEON_RUSH_RARITIES &&
-      window.NEON_RUSH_RARITIES[def.rarity];
-    label.textContent =
-      def.name + (rarity ? " · " + rarity.name : "");
-    label.style.color = rarity ? rarity.color : "#b8f3ff";
+    // Nome/raridade do carro equipado não são mais exibidos no menu.
   };
 }
 
@@ -689,8 +674,20 @@ export function initializeEconomy(app) {
   );
   app.OVAL_TICKETS_KEY = "neonRush.ovalTickets";
   app.OVAL_TICKET_PRICE = 20;
+  app.ensureCurrencyHudIcons = function ensureCurrencyHudIcons() {
+    const moneyWrap = document.querySelector(".menu-money-value");
+    if (moneyWrap && !moneyWrap.querySelector(".coin-icon")) {
+      moneyWrap.insertAdjacentHTML("afterbegin", app.getCoinIconHtml());
+    }
+    const fichaWrap = document.querySelector(".menu-ficha-value");
+    if (fichaWrap && !fichaWrap.querySelector(".ficha-icon")) {
+      fichaWrap.insertAdjacentHTML("afterbegin", app.getFichaIconHtml());
+    }
+  };
+
   app.coins = app.loadCoins();
   app.fichas = app.loadFichas();
+  app.ensureCurrencyHudIcons();
   app.refreshMoneyLabel();
 }
 

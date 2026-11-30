@@ -546,6 +546,11 @@ export function installScene(app, world) {
     });
   };
 
+  app.openNeonBoxReward = function openNeonBoxReward() {
+    const reward = world.rollNeonBoxReward();
+    return world.playNeonBoxOpening(reward);
+  };
+
   world.showShopRewardToast = function showShopRewardToast(text) {
     let toast = document.getElementById("shopRewardToast");
     if (!toast) {
