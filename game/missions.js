@@ -73,11 +73,17 @@ export function installApp(app) {
     return !!(mission && mission.rewardType === "neon-box");
   };
 
+  app.isMissionFichaReward = function isMissionFichaReward(mission) {
+    return !!(mission && (mission.rewardFichas | 0) > 0);
+  };
+
   app.pickRandomTicketMissionId = function pickRandomTicketMissionId(
     preferExcludeId, state
   ) {
     const ids = app.MISSION_DEFS.filter(function (m) {
-      if (app.isMissionNeonBoxReward(m)) return false;
+      if (app.isMissionNeonBoxReward(m) || app.isMissionFichaReward(m)) {
+        return false;
+      }
       return !app.isMissionUnavailable(m.id, state || app.loadMissionState());
     }).map(function (m) {
       return m.id;
@@ -96,6 +102,7 @@ export function installApp(app) {
       return (
         m.id === state.ticketMissionId &&
         !app.isMissionNeonBoxReward(m) &&
+        !app.isMissionFichaReward(m) &&
         !app.isMissionUnavailable(m.id, state)
       );
     });
@@ -110,13 +117,18 @@ export function installApp(app) {
     const def = app.MISSION_DEFS.find(function (m) {
       return m.id === missionId;
     });
-    if (app.isMissionNeonBoxReward(def)) return false;
+    if (app.isMissionNeonBoxReward(def) || app.isMissionFichaReward(def)) {
+      return false;
+    }
     const state = app.reconcileMissionResets();
     return state.ticketMissionId === missionId;
   };
 
   app.getMissionRewardLabel = function getMissionRewardLabel(mission) {
     if (app.isMissionNeonBoxReward(mission)) return "+1 Caixa Neon";
+    if (app.isMissionFichaReward(mission)) {
+      return "+" + (mission.rewardFichas | 0) + " fichas";
+    }
     if (app.isMissionTicketReward(mission.id)) return "+1 ticket";
     return "+" + mission.rewardCoins + " moedas";
   };
@@ -222,6 +234,7 @@ export function installApp(app) {
     missionId,
     value
   ) {
+    const before = app.snapshotMissionProgress();
     const state = app.reconcileMissionResets();
     if (state.claimed && state.claimed[missionId]) {
       app.saveMissionState(state);
@@ -237,6 +250,84 @@ export function installApp(app) {
       Math.min(cap, Math.floor(value))
     );
     app.saveMissionState(state);
+    app.notifyNewlyCompletedMissions(before);
+  };
+
+  app.snapshotMissionProgress = function snapshotMissionProgress() {
+    const snap = {};
+    app.MISSION_DEFS.forEach(function (mission) {
+      snap[mission.id] = app.getMissionProgress(mission.id);
+    });
+    return snap;
+  };
+
+  app.showMissionCompleteToast = function showMissionCompleteToast(mission) {
+    if (!mission) return;
+    let toast = document.getElementById("missionCompleteToast");
+    if (!toast) {
+      toast = document.createElement("div");
+      toast.id = "missionCompleteToast";
+      toast.className = "mission-complete-toast";
+      toast.setAttribute("role", "status");
+      toast.setAttribute("aria-live", "polite");
+      document.body.appendChild(toast);
+    }
+    const reward = app.getMissionRewardLabel(mission);
+    toast.innerHTML =
+      '<strong>Missão completa!</strong>' +
+      "<span>" +
+      mission.title +
+      " · " +
+      reward +
+      "</span>" +
+      "<small>Abra Missões para resgatar</small>";
+    toast.classList.remove("show");
+    // Force reflow so repeated completions retrigger the fade-in.
+    void toast.offsetWidth;
+    toast.classList.add("show");
+    if (app._missionToastTimer) clearTimeout(app._missionToastTimer);
+    app._missionToastTimer = setTimeout(function () {
+      toast.classList.remove("show");
+      app._missionToastShowing = false;
+      app.drainMissionCompleteToasts();
+    }, 4200);
+  };
+
+  app.drainMissionCompleteToasts = function drainMissionCompleteToasts() {
+    if (app._missionToastShowing) return;
+    const queue = app._missionToastQueue || [];
+    const next = queue.shift();
+    if (!next) return;
+    app._missionToastShowing = true;
+    app.showMissionCompleteToast(next);
+  };
+
+  app.enqueueMissionCompleteToast = function enqueueMissionCompleteToast(
+    mission
+  ) {
+    if (!mission) return;
+    app._missionToastQueue = app._missionToastQueue || [];
+    const alreadyQueued = app._missionToastQueue.some(function (item) {
+      return item.id === mission.id;
+    });
+    if (alreadyQueued) return;
+    app._missionToastQueue.push(mission);
+    app.drainMissionCompleteToasts();
+  };
+
+  app.notifyNewlyCompletedMissions = function notifyNewlyCompletedMissions(
+    before
+  ) {
+    const prev = before || {};
+    app.MISSION_DEFS.forEach(function (mission) {
+      if (app.isMissionClaimed(mission.id)) return;
+      if (app.isMissionRetired(mission.id)) return;
+      const wasDone = (prev[mission.id] || 0) >= mission.target;
+      const isDone = app.getMissionProgress(mission.id) >= mission.target;
+      if (!wasDone && isDone) {
+        app.enqueueMissionCompleteToast(mission);
+      }
+    });
   };
 
   app.recordMissionRaceResult = function recordMissionRaceResult(info) {
@@ -245,6 +336,7 @@ export function installApp(app) {
     const carId = info && info.carId;
     if (!place) return;
 
+    const before = app.snapshotMissionProgress();
     const state = app.reconcileMissionResets();
     state.progress = state.progress || {};
     state.claimed = state.claimed || {};
@@ -295,14 +387,16 @@ export function installApp(app) {
     }
 
     app.saveMissionState(state);
+    app.notifyNewlyCompletedMissions(before);
     if (typeof app.refreshMissionsPanel === "function") {
       app.refreshMissionsPanel();
     }
   };
 
-  app.recordMissionCarPurchase = function recordMissionCarPurchase(carId) {
+  app.recordMissionCarPurchase = function recordMissionCarPurchase(carId, before) {
     const def = app.getCarDef(carId);
     if (!def || def.rarity !== "epic") return;
+    app.notifyNewlyCompletedMissions(before || {});
     if (typeof app.refreshMissionsPanel === "function") {
       app.refreshMissionsPanel();
     }
@@ -334,15 +428,51 @@ export function installApp(app) {
       if (typeof app.refreshTrackLabel === "function") {
         app.refreshTrackLabel();
       }
+      app.refreshMoneyLabel();
     } else if (app.isMissionNeonBoxReward(def)) {
       if (typeof app.openNeonBoxReward === "function") {
         app.openNeonBoxReward();
       }
+      app.refreshMoneyLabel();
+    } else if (app.isMissionFichaReward(def)) {
+      const gained = def.rewardFichas | 0;
+      const from = app.fichas || 0;
+      if (gained > 0) {
+        app.fichas = from + gained;
+        app.saveFichas(app.fichas);
+        if (app.fichaLabel) app.fichaLabel.textContent = String(from);
+        if (typeof app.playFichaFlyCelebration === "function") {
+          app.playFichaFlyCelebration({
+            from: from,
+            to: app.fichas,
+            amount: gained,
+          });
+        } else {
+          app.refreshMoneyLabel();
+        }
+      } else {
+        app.refreshMoneyLabel();
+      }
     } else {
-      app.coins += def.rewardCoins || 0;
-      app.saveCoins(app.coins);
+      const gained = def.rewardCoins || 0;
+      const from = app.coins;
+      if (gained > 0) {
+        app.coins += gained;
+        app.saveCoins(app.coins);
+        app.refreshMoneyLabel(from);
+        if (typeof app.playCoinFlyCelebration === "function") {
+          app.playCoinFlyCelebration({
+            from: from,
+            to: app.coins,
+            amount: gained,
+          });
+        } else {
+          app.refreshMoneyLabel();
+        }
+      } else {
+        app.refreshMoneyLabel();
+      }
     }
-    app.refreshMoneyLabel();
     if (typeof app.refreshMissionsPanel === "function") {
       app.refreshMissionsPanel();
     }
@@ -411,6 +541,7 @@ export function installApp(app) {
     const done = progress >= mission.target;
     const ticketReward = app.isMissionTicketReward(mission.id);
     const neonBoxReward = app.isMissionNeonBoxReward(mission);
+    const fichaReward = app.isMissionFichaReward(mission);
 
     const slide = document.createElement("div");
     slide.className = "missions-slide";
@@ -422,7 +553,8 @@ export function installApp(app) {
       (claimed || retired ? " claimed" : "") +
       (done && !claimed ? " ready" : "") +
       (ticketReward ? " ticket-reward" : "") +
-      (neonBoxReward ? " neon-box-reward" : "");
+      (neonBoxReward ? " neon-box-reward" : "") +
+      (fichaReward ? " ficha-reward" : "");
 
     const head = document.createElement("div");
     head.className = "mission-card-head";
@@ -435,7 +567,8 @@ export function installApp(app) {
     reward.className =
       "mission-reward" +
       (ticketReward ? " ticket" : "") +
-      (neonBoxReward ? " neon-box" : "");
+      (neonBoxReward ? " neon-box" : "") +
+      (fichaReward ? " fichas" : "");
     reward.textContent = retired ? "Encerrada" : app.getMissionRewardLabel(mission);
 
     head.appendChild(title);
@@ -498,6 +631,7 @@ export function installApp(app) {
     const done = progress >= mission.target;
     const ticketReward = app.isMissionTicketReward(mission.id);
     const neonBoxReward = app.isMissionNeonBoxReward(mission);
+    const fichaReward = app.isMissionFichaReward(mission);
     const card = slide.querySelector(".mission-card");
     if (!card) return;
 
@@ -506,14 +640,16 @@ export function installApp(app) {
       (claimed || retired ? " claimed" : "") +
       (done && !claimed ? " ready" : "") +
       (ticketReward ? " ticket-reward" : "") +
-      (neonBoxReward ? " neon-box-reward" : "");
+      (neonBoxReward ? " neon-box-reward" : "") +
+      (fichaReward ? " ficha-reward" : "");
 
     const reward = card.querySelector(".mission-reward");
     if (reward) {
       reward.className =
         "mission-reward" +
         (ticketReward ? " ticket" : "") +
-        (neonBoxReward ? " neon-box" : "");
+        (neonBoxReward ? " neon-box" : "") +
+        (fichaReward ? " fichas" : "");
       reward.textContent = retired ? "Encerrada" : app.getMissionRewardLabel(mission);
     }
 
@@ -736,11 +872,12 @@ export function initializeMissions(app) {
   app.MISSIONS_KEY = "neonRush.missions";
   const originalPurchase = app.purchaseCar;
   app.purchaseCar = function purchaseCar(carId) {
-    const before = app.loadPurchasedCars().slice();
+    const ownedBefore = app.loadPurchasedCars().slice();
+    const progressBefore = app.snapshotMissionProgress();
     originalPurchase(carId);
-    const after = app.loadPurchasedCars();
-    if (after.length > before.length) {
-      app.recordMissionCarPurchase(carId);
+    const ownedAfter = app.loadPurchasedCars();
+    if (ownedAfter.length > ownedBefore.length) {
+      app.recordMissionCarPurchase(carId, progressBefore);
     }
   };
   app.reconcileMissionResets();
