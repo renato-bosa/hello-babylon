@@ -417,17 +417,21 @@ export function installScene(app, world) {
     world.showShopRewardToast("Prêmio grátis recebido: " + rewardLabel);
   };
 
-  world.pickNeonBoxCarReward = function pickNeonBoxCarReward() {
+  world.pickLootBoxCarReward = function pickLootBoxCarReward(rarity) {
     const owned = app.loadOwnedCars();
-    const commonPool = Object.keys(window.NEON_RUSH_CARS || {}).filter(
-      function (carId) {
-        const car = window.NEON_RUSH_CARS[carId];
-        return car && car.rarity === "common" && owned.indexOf(carId) === -1;
-      }
-    );
-    if (!commonPool.length) return null;
-    const picked = commonPool[Math.floor(Math.random() * commonPool.length)];
-    return { type: "car-common", carId: picked };
+    const pool = Object.keys(window.NEON_RUSH_CARS || {}).filter(function (
+      carId
+    ) {
+      const car = window.NEON_RUSH_CARS[carId];
+      return car && car.rarity === rarity && owned.indexOf(carId) === -1;
+    });
+    if (!pool.length) return null;
+    const picked = pool[Math.floor(Math.random() * pool.length)];
+    return { type: "car-" + rarity, carId: picked, rarity: rarity };
+  };
+
+  world.pickNeonBoxCarReward = function pickNeonBoxCarReward() {
+    return world.pickLootBoxCarReward("common");
   };
 
   world.rollNeonBoxReward = function rollNeonBoxReward() {
@@ -444,11 +448,20 @@ export function installScene(app, world) {
     return { type: "coins", amount: 100 };
   };
 
-  world.getNeonBoxRewardLabel = function getNeonBoxRewardLabel(reward) {
+  world.getLootBoxCarRarityLabel = function getLootBoxCarRarityLabel(rarity) {
+    const def =
+      window.NEON_RUSH_RARITIES && window.NEON_RUSH_RARITIES[rarity];
+    return def ? def.name : "Carro";
+  };
+
+  world.getLootBoxRewardLabel = function getLootBoxRewardLabel(reward) {
     if (!reward) return "Prêmio misterioso";
-    if (reward.type === "car-common") {
+    if (reward.type && reward.type.indexOf("car-") === 0) {
       const def = app.getCarDef(reward.carId);
-      return "Carro comum: " + def.name;
+      const rarityName = world.getLootBoxCarRarityLabel(
+        reward.rarity || reward.type.replace("car-", "")
+      );
+      return "Carro " + rarityName.toLowerCase() + ": " + def.name;
     }
     if (reward.type === "oval-ticket") return "Ticket Neon Oval";
     if (reward.type === "fichas") return "+" + reward.amount + " fichas";
@@ -456,9 +469,13 @@ export function installScene(app, world) {
     return "Prêmio misterioso";
   };
 
-  world.applyNeonBoxReward = function applyNeonBoxReward(reward) {
+  world.getNeonBoxRewardLabel = function getNeonBoxRewardLabel(reward) {
+    return world.getLootBoxRewardLabel(reward);
+  };
+
+  world.applyLootBoxReward = function applyLootBoxReward(reward) {
     if (!reward) return;
-    if (reward.type === "car-common") {
+    if (reward.type && reward.type.indexOf("car-") === 0) {
       app.purchaseCar(reward.carId);
       return;
     }
@@ -475,6 +492,41 @@ export function installScene(app, world) {
       app.coins += reward.amount;
       app.saveCoins(app.coins);
     }
+  };
+
+  world.applyNeonBoxReward = function applyNeonBoxReward(reward) {
+    world.applyLootBoxReward(reward);
+  };
+
+  world.rollRareBoxNonCarReward = function rollRareBoxNonCarReward() {
+    // Proporção original: 15 moedas / 5 fichas
+    return Math.random() * 20 < 15
+      ? { type: "coins", amount: 120 }
+      : { type: "fichas", amount: 20 };
+  };
+
+  world.rollRareBoxReward = function rollRareBoxReward() {
+    const roll = Math.random() * 100;
+    if (roll < 15) return { type: "coins", amount: 120 };
+    if (roll < 20) return { type: "fichas", amount: 20 };
+    if (roll < 60) {
+      const common = world.pickLootBoxCarReward("common");
+      return common || world.rollRareBoxNonCarReward();
+    }
+    if (roll < 95) {
+      const epic = world.pickLootBoxCarReward("epic");
+      return epic || world.rollRareBoxNonCarReward();
+    }
+    const legendary = world.pickLootBoxCarReward("legendary");
+    return legendary || world.rollRareBoxNonCarReward();
+  };
+
+  world.getRareBoxRewardLabel = function getRareBoxRewardLabel(reward) {
+    return world.getLootBoxRewardLabel(reward);
+  };
+
+  world.applyRareBoxReward = function applyRareBoxReward(reward) {
+    world.applyLootBoxReward(reward);
   };
 
   world.ensureNeonBoxOverlay = function ensureNeonBoxOverlay() {
@@ -549,6 +601,79 @@ export function installScene(app, world) {
   app.openNeonBoxReward = function openNeonBoxReward() {
     const reward = world.rollNeonBoxReward();
     return world.playNeonBoxOpening(reward);
+  };
+
+  world.ensureRareBoxOverlay = function ensureRareBoxOverlay() {
+    let overlay = document.getElementById("rareBoxOverlay");
+    if (overlay) return overlay;
+    overlay = document.createElement("div");
+    overlay.id = "rareBoxOverlay";
+    overlay.innerHTML =
+      '<div class="rare-box-panel">' +
+      '<div class="rare-box-title">CAIXA RARA</div>' +
+      '<div class="rare-box-visual">' +
+      '<div class="rb-box"></div>' +
+      '<div class="rb-glow"></div>' +
+      "</div>" +
+      '<div class="rare-box-reward" id="rareBoxRewardText">Clique na caixa para abrir</div>' +
+      "</div>";
+    document.body.appendChild(overlay);
+    return overlay;
+  };
+
+  world.playRareBoxOpening = function playRareBoxOpening(reward) {
+    return new Promise(function (resolve) {
+      const overlay = world.ensureRareBoxOverlay();
+      const rewardEl = document.getElementById("rareBoxRewardText");
+      const boxEl = overlay ? overlay.querySelector(".rb-box") : null;
+      if (!overlay || !rewardEl) {
+        world.applyRareBoxReward(reward);
+        app.refreshMoneyLabel();
+        app.refreshAccountStats();
+        resolve();
+        return;
+      }
+      overlay.classList.remove("reveal");
+      overlay.classList.add("waiting-open");
+      overlay.classList.add("show");
+      rewardEl.textContent = "Clique na caixa para abrir";
+
+      let opened = false;
+      function openNow() {
+        if (opened) return;
+        opened = true;
+        overlay.classList.remove("waiting-open");
+        rewardEl.textContent = "Abrindo...";
+        if (boxEl) boxEl.removeEventListener("click", openNow);
+
+        setTimeout(function () {
+          world.applyRareBoxReward(reward);
+          app.refreshMoneyLabel();
+          app.refreshAccountStats();
+          rewardEl.textContent = world.getRareBoxRewardLabel(reward);
+          overlay.classList.add("reveal");
+        }, 900);
+
+        setTimeout(function () {
+          overlay.classList.remove("show", "reveal", "waiting-open");
+          resolve();
+        }, 4300);
+      }
+
+      if (boxEl) {
+        boxEl.addEventListener("click", openNow);
+      } else {
+        openNow();
+      }
+      setTimeout(function () {
+        if (!opened) openNow();
+      }, 12000);
+    });
+  };
+
+  app.openRareBoxReward = function openRareBoxReward() {
+    const reward = world.rollRareBoxReward();
+    return world.playRareBoxOpening(reward);
   };
 
   world.showShopRewardToast = function showShopRewardToast(text) {

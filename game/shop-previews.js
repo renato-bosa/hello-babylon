@@ -117,6 +117,122 @@ export function installApp(app) {
     return root;
   };
 
+  app.createRareBoxItemPreview = function createRareBoxItemPreview(scene, id) {
+    const root = new BABYLON.TransformNode("shopItem_" + id, scene);
+
+    const boxMat = new BABYLON.StandardMaterial("rareBoxMat_" + id, scene);
+    boxMat.diffuseColor = new BABYLON.Color3(0.55, 0.12, 0.9);
+    boxMat.emissiveColor = new BABYLON.Color3(0.28, 0.05, 0.48);
+    boxMat.specularColor = new BABYLON.Color3(0.9, 0.55, 1);
+
+    const trimMat = app.makeNeonMaterial(
+      "rareBoxTrim_" + id,
+      scene,
+      new BABYLON.Color3(1, 0.78, 0.2),
+      1.05
+    );
+
+    const darkMat = new BABYLON.StandardMaterial("rareBoxDark_" + id, scene);
+    darkMat.diffuseColor = new BABYLON.Color3(0.1, 0.04, 0.16);
+    darkMat.emissiveColor = new BABYLON.Color3(0.05, 0.02, 0.08);
+
+    const pedestal = BABYLON.MeshBuilder.CreateCylinder(
+      "rareBoxPed_" + id,
+      { diameter: 2.25, height: 0.16, tessellation: 32 },
+      scene
+    );
+    pedestal.position.y = 0.08;
+    pedestal.material = darkMat;
+    pedestal.parent = root;
+
+    const ring = BABYLON.MeshBuilder.CreateTorus(
+      "rareBoxRing_" + id,
+      { diameter: 2.1, thickness: 0.08, tessellation: 38 },
+      scene
+    );
+    ring.position.y = 0.17;
+    ring.material = trimMat;
+    ring.parent = root;
+
+    const box = BABYLON.MeshBuilder.CreateBox(
+      "rareBox_" + id,
+      { width: 1.35, height: 1.1, depth: 1.35 },
+      scene
+    );
+    box.position.y = 0.75;
+    box.material = boxMat;
+    box.parent = root;
+
+    const lid = BABYLON.MeshBuilder.CreateBox(
+      "rareBoxLid_" + id,
+      { width: 1.45, height: 0.18, depth: 1.45 },
+      scene
+    );
+    lid.position.y = 1.37;
+    lid.material = trimMat;
+    lid.parent = root;
+
+    const stripeV = BABYLON.MeshBuilder.CreateBox(
+      "rareBoxStripeV_" + id,
+      { width: 0.15, height: 1.0, depth: 0.12 },
+      scene
+    );
+    stripeV.position.set(0, 0.75, 0.68);
+    stripeV.material = trimMat;
+    stripeV.parent = root;
+
+    const stripeH = BABYLON.MeshBuilder.CreateBox(
+      "rareBoxStripeH_" + id,
+      { width: 1.0, height: 0.12, depth: 0.12 },
+      scene
+    );
+    stripeH.position.set(0, 0.75, 0.68);
+    stripeH.material = trimMat;
+    stripeH.parent = root;
+
+    const badge = BABYLON.MeshBuilder.CreatePlane(
+      "rareBoxBadge_" + id,
+      { width: 1.65, height: 0.68 },
+      scene
+    );
+    badge.position.y = 2.05;
+    badge.billboardMode = BABYLON.Mesh.BILLBOARDMODE_Y;
+    const badgeMat = new BABYLON.StandardMaterial("rareBoxBadgeMat_" + id, scene);
+    const badgeTex = new BABYLON.DynamicTexture(
+      "rareBoxBadgeTex_" + id,
+      { width: 320, height: 130 },
+      scene,
+      false
+    );
+    badgeTex.hasAlpha = true;
+    const ctx = badgeTex.getContext();
+    ctx.clearRect(0, 0, 320, 130);
+    ctx.fillStyle = "rgba(28, 8, 42, 0.94)";
+    ctx.strokeStyle = "#c44dff";
+    ctx.lineWidth = 10;
+    ctx.fillRect(10, 10, 300, 110);
+    ctx.strokeRect(10, 10, 300, 110);
+    badgeTex.drawText(
+      "CAIXA RARA",
+      null,
+      84,
+      "bold 34px sans-serif",
+      "#ffd24a",
+      null,
+      true,
+      true
+    );
+    badgeMat.diffuseTexture = badgeTex;
+    badgeMat.emissiveTexture = badgeTex;
+    badgeMat.opacityTexture = badgeTex;
+    badgeMat.backFaceCulling = false;
+    badgeMat.disableLighting = true;
+    badge.material = badgeMat;
+    badge.parent = root;
+
+    return root;
+  };
+
   app.createDailyRewardItemPreview = function createDailyRewardItemPreview(scene, id) {
     const root = new BABYLON.TransformNode("shopItem_" + id, scene);
 
@@ -574,6 +690,9 @@ export function installApp(app) {
     }
     if (itemId === "neon-box") {
       return app.createNeonBoxItemPreview(scene, itemId);
+    }
+    if (itemId === "rare-box") {
+      return app.createRareBoxItemPreview(scene, itemId);
     }
     if (itemId === "calibrated-tire") {
       return app.createCalibratedTireItemPreview(scene, itemId);

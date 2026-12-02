@@ -48,6 +48,13 @@ export function installApp(app) {
       target: 10,
       rewardType: "neon-box",
     },
+    {
+      id: "oval-first-5",
+      title: "Rei do oval",
+      description: "Fique em 1º na Neon Oval 5 vezes",
+      target: 5,
+      rewardType: "rare-box",
+    },
   ];
 
   app.loadMissionState = function loadMissionState() {
@@ -73,6 +80,16 @@ export function installApp(app) {
     return !!(mission && mission.rewardType === "neon-box");
   };
 
+  app.isMissionRareBoxReward = function isMissionRareBoxReward(mission) {
+    return !!(mission && mission.rewardType === "rare-box");
+  };
+
+  app.isMissionLootBoxReward = function isMissionLootBoxReward(mission) {
+    return (
+      app.isMissionNeonBoxReward(mission) || app.isMissionRareBoxReward(mission)
+    );
+  };
+
   app.isMissionFichaReward = function isMissionFichaReward(mission) {
     return !!(mission && (mission.rewardFichas | 0) > 0);
   };
@@ -81,7 +98,7 @@ export function installApp(app) {
     preferExcludeId, state
   ) {
     const ids = app.MISSION_DEFS.filter(function (m) {
-      if (app.isMissionNeonBoxReward(m) || app.isMissionFichaReward(m)) {
+      if (app.isMissionLootBoxReward(m) || app.isMissionFichaReward(m)) {
         return false;
       }
       return !app.isMissionUnavailable(m.id, state || app.loadMissionState());
@@ -101,7 +118,7 @@ export function installApp(app) {
     const valid = app.MISSION_DEFS.some(function (m) {
       return (
         m.id === state.ticketMissionId &&
-        !app.isMissionNeonBoxReward(m) &&
+        !app.isMissionLootBoxReward(m) &&
         !app.isMissionFichaReward(m) &&
         !app.isMissionUnavailable(m.id, state)
       );
@@ -117,7 +134,7 @@ export function installApp(app) {
     const def = app.MISSION_DEFS.find(function (m) {
       return m.id === missionId;
     });
-    if (app.isMissionNeonBoxReward(def) || app.isMissionFichaReward(def)) {
+    if (app.isMissionLootBoxReward(def) || app.isMissionFichaReward(def)) {
       return false;
     }
     const state = app.reconcileMissionResets();
@@ -126,6 +143,7 @@ export function installApp(app) {
 
   app.getMissionRewardLabel = function getMissionRewardLabel(mission) {
     if (app.isMissionNeonBoxReward(mission)) return "+1 Caixa Neon";
+    if (app.isMissionRareBoxReward(mission)) return "+1 Caixa Rara";
     if (app.isMissionFichaReward(mission)) {
       return "+" + (mission.rewardFichas | 0) + " fichas";
     }
@@ -386,6 +404,17 @@ export function installApp(app) {
       );
     }
 
+    if (
+      !(state.claimed["oval-first-5"]) &&
+      place === 1 &&
+      trackId === "neon-oval"
+    ) {
+      state.progress["oval-first-5"] = Math.min(
+        5,
+        (state.progress["oval-first-5"] || 0) + 1
+      );
+    }
+
     app.saveMissionState(state);
     app.notifyNewlyCompletedMissions(before);
     if (typeof app.refreshMissionsPanel === "function") {
@@ -432,6 +461,11 @@ export function installApp(app) {
     } else if (app.isMissionNeonBoxReward(def)) {
       if (typeof app.openNeonBoxReward === "function") {
         app.openNeonBoxReward();
+      }
+      app.refreshMoneyLabel();
+    } else if (app.isMissionRareBoxReward(def)) {
+      if (typeof app.openRareBoxReward === "function") {
+        app.openRareBoxReward();
       }
       app.refreshMoneyLabel();
     } else if (app.isMissionFichaReward(def)) {
@@ -541,6 +575,7 @@ export function installApp(app) {
     const done = progress >= mission.target;
     const ticketReward = app.isMissionTicketReward(mission.id);
     const neonBoxReward = app.isMissionNeonBoxReward(mission);
+    const rareBoxReward = app.isMissionRareBoxReward(mission);
     const fichaReward = app.isMissionFichaReward(mission);
 
     const slide = document.createElement("div");
@@ -554,6 +589,7 @@ export function installApp(app) {
       (done && !claimed ? " ready" : "") +
       (ticketReward ? " ticket-reward" : "") +
       (neonBoxReward ? " neon-box-reward" : "") +
+      (rareBoxReward ? " rare-box-reward" : "") +
       (fichaReward ? " ficha-reward" : "");
 
     const head = document.createElement("div");
@@ -568,6 +604,7 @@ export function installApp(app) {
       "mission-reward" +
       (ticketReward ? " ticket" : "") +
       (neonBoxReward ? " neon-box" : "") +
+      (rareBoxReward ? " rare-box" : "") +
       (fichaReward ? " fichas" : "");
     reward.textContent = retired ? "Encerrada" : app.getMissionRewardLabel(mission);
 
@@ -631,6 +668,7 @@ export function installApp(app) {
     const done = progress >= mission.target;
     const ticketReward = app.isMissionTicketReward(mission.id);
     const neonBoxReward = app.isMissionNeonBoxReward(mission);
+    const rareBoxReward = app.isMissionRareBoxReward(mission);
     const fichaReward = app.isMissionFichaReward(mission);
     const card = slide.querySelector(".mission-card");
     if (!card) return;
@@ -641,6 +679,7 @@ export function installApp(app) {
       (done && !claimed ? " ready" : "") +
       (ticketReward ? " ticket-reward" : "") +
       (neonBoxReward ? " neon-box-reward" : "") +
+      (rareBoxReward ? " rare-box-reward" : "") +
       (fichaReward ? " ficha-reward" : "");
 
     const reward = card.querySelector(".mission-reward");
@@ -649,6 +688,7 @@ export function installApp(app) {
         "mission-reward" +
         (ticketReward ? " ticket" : "") +
         (neonBoxReward ? " neon-box" : "") +
+        (rareBoxReward ? " rare-box" : "") +
         (fichaReward ? " fichas" : "");
       reward.textContent = retired ? "Encerrada" : app.getMissionRewardLabel(mission);
     }
