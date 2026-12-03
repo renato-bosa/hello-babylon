@@ -82,6 +82,20 @@ export function installScene(app, world) {
     const throttleUp = !coasting && input.up;
     const throttleDown = !coasting && input.down;
 
+    // Pads: multiplicam o deslocamento (não o teto do motor).
+    // Assim segurar acelerador não cancela boost/slow — o padMult é independente.
+    if (racer.padMult == null) racer.padMult = 1;
+    const padTarget =
+      typeof world.getPadSpeedTarget === "function"
+        ? world.getPadSpeedTarget(racer.mesh.position)
+        : 1;
+    const padBlend = app.PHYSICS.padBlend || 4.5;
+    racer.padMult +=
+      (padTarget - racer.padMult) * Math.min(1, padBlend * dt);
+    if (Math.abs(racer.padMult - padTarget) < 0.002) {
+      racer.padMult = padTarget;
+    }
+
     if (throttleUp) {
       racer.speed += app.PHYSICS.accel * dt;
     } else if (throttleDown) {
@@ -137,7 +151,10 @@ export function installScene(app, world) {
       0,
       Math.cos(racer.mesh.rotation.y)
     );
-    racer.mesh.position.addInPlace(forward.scale(racer.speed * dt));
+    // Velocidade efetiva no chão = motor × pad (2× / 0.5×), com blend ao sair.
+    racer.mesh.position.addInPlace(
+      forward.scale(racer.speed * racer.padMult * dt)
+    );
 
     let sampleOnPath;
     let movingForwardOnLoop = true;
@@ -330,5 +347,9 @@ export function initializePhysics(app) {
     // Fração da velocidade perdida por segundo a pleno giro
     cornerDrag: 0.5,
     laneLimit: 5.5,
+    padBoostMult: 2,
+    padSlowMult: 0.5,
+    // Quão rápido o multiplicador dos pads vai ao alvo / volta ao normal
+    padBlend: 4.5,
   };
 }

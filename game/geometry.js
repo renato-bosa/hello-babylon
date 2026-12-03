@@ -580,6 +580,38 @@ export function installApp(app) {
     snow.parent = group;
     return group;
   };
+
+  // Retângulo baixo na pista: acelerador (verde) / desacelerador (vermelho).
+  app.createSpeedPad = function createSpeedPad(scene, sample, type, id, mats) {
+    const isBoost = type === "boost";
+    const group = new BABYLON.TransformNode(
+      (isBoost ? "speedBoost_" : "speedSlow_") + id,
+      scene
+    );
+    group.position.copyFrom(sample.position);
+    group.rotation.y = app.yawFromTangent(sample.tangent);
+    group.rotation.x = app.pitchFromTangent(sample.tangent);
+
+    const pad = BABYLON.MeshBuilder.CreateBox(
+      (isBoost ? "boostPad_" : "slowPad_") + id,
+      { width: 3.6, height: 0.28, depth: 7.5 },
+      scene
+    );
+    pad.position.y = 0.16;
+    pad.material = isBoost ? mats.boost : mats.slow;
+    pad.parent = group;
+
+    const stripe = BABYLON.MeshBuilder.CreateBox(
+      (isBoost ? "boostStripe_" : "slowStripe_") + id,
+      { width: 0.55, height: 0.08, depth: 6.6 },
+      scene
+    );
+    stripe.position.y = 0.34;
+    stripe.material = isBoost ? mats.boostGlow : mats.slowGlow;
+    stripe.parent = group;
+
+    return group;
+  };
 }
 
 export function initializeSceneryCache(app) {

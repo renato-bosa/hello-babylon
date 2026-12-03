@@ -21,6 +21,15 @@ export function installScene(app, world) {
     };
   };
 
+  world.clearSpeedPads = function clearSpeedPads() {
+    if (!world.speedPadMeshes) world.speedPadMeshes = [];
+    while (world.speedPadMeshes.length) {
+      const mesh = world.speedPadMeshes.pop();
+      if (mesh) mesh.dispose();
+    }
+    world.speedPads = [];
+  };
+
   world.clearTrackWorld = function clearTrackWorld() {
     while (world.roadPieces.length) {
       const piece = world.roadPieces.pop();
@@ -38,10 +47,112 @@ export function installScene(app, world) {
       const prop = world.beachProps.pop();
       if (prop) prop.dispose();
     }
+    world.clearSpeedPads();
     if (world.finishGate) {
       world.finishGate.dispose();
       world.finishGate = null;
     }
+  };
+
+  world.ensureSpeedPadMaterials = function ensureSpeedPadMaterials() {
+    if (world.speedPadBoostMat) return;
+    world.speedPadBoostMat = app.makeNeonMaterial(
+      "speedPadBoostMat",
+      world.scene,
+      new BABYLON.Color3(0.15, 1, 0.35),
+      0.95
+    );
+    world.speedPadBoostGlowMat = app.makeNeonMaterial(
+      "speedPadBoostGlowMat",
+      world.scene,
+      new BABYLON.Color3(0.55, 1, 0.7),
+      1.15
+    );
+    world.speedPadSlowMat = app.makeNeonMaterial(
+      "speedPadSlowMat",
+      world.scene,
+      new BABYLON.Color3(1, 0.15, 0.18),
+      0.95
+    );
+    world.speedPadSlowGlowMat = app.makeNeonMaterial(
+      "speedPadSlowGlowMat",
+      world.scene,
+      new BABYLON.Color3(1, 0.45, 0.35),
+      1.1
+    );
+  };
+
+  world.buildSpeedPads = function buildSpeedPads() {
+    world.clearSpeedPads();
+    const defs =
+      world.track.data.features && world.track.data.features.speedPads;
+    if (!defs || !defs.length) return;
+
+    const path = world.track.closedPath3D || world.path3D;
+    const loopLength = path.length();
+    world.ensureSpeedPadMaterials();
+    const mats = {
+      boost: world.speedPadBoostMat,
+      boostGlow: world.speedPadBoostGlowMat,
+      slow: world.speedPadSlowMat,
+      slowGlow: world.speedPadSlowGlowMat,
+    };
+
+    defs.forEach(function (def, i) {
+      if (!def || (def.type !== "boost" && def.type !== "slow")) return;
+      const loopT = Math.max(0, Math.min(0.999, Number(def.loopT) || 0));
+      const dist = loopT * loopLength;
+      const sample = app.samplePath(path, dist);
+      const lateral = Number(def.lateral) || 0;
+      const placed = {
+        position: sample.position.add(sample.binormal.scale(lateral)),
+        tangent: sample.tangent.clone(),
+        binormal: sample.binormal.clone(),
+      };
+      placed.position.y = sample.position.y;
+      const sampleAtPad = {
+        position: placed.position,
+        tangent: placed.tangent,
+        binormal: placed.binormal,
+      };
+      const mesh = app.createSpeedPad(
+        world.scene,
+        sampleAtPad,
+        def.type,
+        i,
+        mats
+      );
+      world.speedPadMeshes.push(mesh);
+      world.speedPads.push({
+        type: def.type,
+        position: placed.position.clone(),
+        yaw: app.yawFromTangent(placed.tangent),
+        halfW: 1.8,
+        halfD: 3.75,
+      });
+    });
+  };
+
+  world.getPadSpeedTarget = function getPadSpeedTarget(position) {
+    if (!world.speedPads || !world.speedPads.length) return 1;
+    let onBoost = false;
+    let onSlow = false;
+    for (let i = 0; i < world.speedPads.length; i++) {
+      const pad = world.speedPads[i];
+      const dx = position.x - pad.position.x;
+      const dz = position.z - pad.position.z;
+      const c = Math.cos(-pad.yaw);
+      const s = Math.sin(-pad.yaw);
+      const localX = dx * c - dz * s;
+      const localZ = dx * s + dz * c;
+      if (Math.abs(localX) <= pad.halfW && Math.abs(localZ) <= pad.halfD) {
+        if (pad.type === "boost") onBoost = true;
+        else onSlow = true;
+      }
+    }
+    if (onBoost) return app.PHYSICS.padBoostMult;
+    if (onSlow) return app.PHYSICS.padSlowMult;
+    return 1;
   };
 
   world.buildTrackWorld = function buildTrackWorld() {
@@ -136,6 +247,9 @@ export function installScene(app, world) {
         )
       );
     }
+
+    // Pads de velocidade (ex.: Neon Oval)
+    world.buildSpeedPads();
 
     // Oval speedway: arquibancada/muro visual + gramado interno
     if (features.ovalArena) {
@@ -362,6 +476,8 @@ export function initializeWorld(app, world) {
   world.buildingGroups = [];
   world.tunnelRings = [];
   world.beachProps = [];
+  world.speedPads = [];
+  world.speedPadMeshes = [];
   world.finishGate = null;
   world.tunnelWallMat = null;
   world.tunnelNeonMat = null;

@@ -60,6 +60,17 @@
       coinRewards: { 1: 22, 2: 15, 3: 10 },
       requiresTicket: true,
       ticketCost: 1,
+      // Pads na volta fechada (loopT 0–1). lateral perto de 0 = linha de corrida.
+      speedPads: [
+        { type: "boost", loopT: 0.1, lateral: 0 },
+        { type: "slow", loopT: 0.18, lateral: 0 },
+        { type: "boost", loopT: 0.28, lateral: -4 },
+        { type: "slow", loopT: 0.48, lateral: 0 },
+        { type: "boost", loopT: 0.56, lateral: 0 },
+        { type: "slow", loopT: 0.66, lateral: 4 },
+        { type: "boost", loopT: 0.8, lateral: 0 },
+        { type: "slow", loopT: 0.9, lateral: 0 },
+      ],
     },
 
     theme: {

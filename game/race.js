@@ -9,6 +9,7 @@ export function installScene(app, world) {
     racer.mesh.rotation.x = app.pitchFromTangent(sample.tangent);
     racer.mesh.rotation.z = 0;
     racer.speed = 0;
+    racer.padMult = 1;
     racer.distAlong = app.distanceAlongPath(world.path3D, racer.mesh.position);
     racer.lapsCompleted = 0;
     racer.lapBacktracks = 0;

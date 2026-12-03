@@ -22,6 +22,7 @@ export function installScene(app, world) {
         accentColor
       ),
       speed: 0,
+      padMult: 1,
       progress: 0,
       distAlong: 0,
       lapsCompleted: 0,
