@@ -32,6 +32,17 @@ export function startRaceLoop(app, world) {
         const spinMesh = world.shopItemPreview || world.player.mesh;
         spinMesh.rotation.y += dt * 0.55;
         world.menuCamera.alpha += dt * 0.22;
+        if (typeof world.updateTrailFx === "function") {
+          const demoTrail =
+            world.bazarOpen && app.BAZAR_TRAILS[world.bazarIndex]
+              ? app.BAZAR_TRAILS[world.bazarIndex].id
+              : null;
+          world.updateTrailFx(dt, {
+            emitting: !!demoTrail,
+            trailId: demoTrail,
+            demo: true,
+          });
+        }
       }
       return;
     }
@@ -106,6 +117,14 @@ export function startRaceLoop(app, world) {
     world.getActiveRivals().forEach(function (rival) {
       world.applyDrive(rival, world.getAIInput(rival, dt), dt);
     });
+    if (typeof world.updateTrailFx === "function") {
+      world.updateTrailFx(dt, {
+        emitting:
+          !!playerInput.up &&
+          !world.player.finished &&
+          Math.abs(world.player.speed) > 6,
+      });
+    }
     world.updatePostRaceView();
 
     GameAudio.setEngineSpeed(

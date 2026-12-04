@@ -303,6 +303,7 @@ export function installScene(app, world) {
     world.resetPostRaceView();
     world.closeGarage({ restoreCar: false });
     world.closeShop({ restoreCar: false });
+    if (typeof world.closeBazar === "function") world.closeBazar();
     GameAudio.stopEngines();
     world.assignBotCarsForRace();
     world.syncActiveRacers();

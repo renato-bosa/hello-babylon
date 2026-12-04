@@ -346,6 +346,9 @@ export function installApp(app) {
         app.enqueueMissionCompleteToast(mission);
       }
     });
+    if (typeof app.refreshMissionsRailBadge === "function") {
+      app.refreshMissionsRailBadge();
+    }
   };
 
   app.recordMissionRaceResult = function recordMissionRaceResult(info) {
@@ -751,6 +754,20 @@ export function installApp(app) {
     });
   };
 
+  app.hasClaimableMission = function hasClaimableMission() {
+    return app.MISSION_DEFS.some(function (mission) {
+      if (app.isMissionClaimed(mission.id)) return false;
+      if (app.isMissionRetired(mission.id)) return false;
+      return app.getMissionProgress(mission.id) >= mission.target;
+    });
+  };
+
+  app.refreshMissionsRailBadge = function refreshMissionsRailBadge() {
+    const btn = document.getElementById("btnMissions");
+    if (!btn) return;
+    btn.classList.toggle("has-claim", app.hasClaimableMission());
+  };
+
   app.refreshMissionsPanel = function refreshMissionsPanel() {
     const list = document.getElementById("missionsList");
     if (!list) return;
@@ -779,6 +796,7 @@ export function installApp(app) {
       app.missionsCarouselIndex
     );
     app.updateMissionsCarouselChrome();
+    app.refreshMissionsRailBadge();
   };
 }
 
@@ -873,6 +891,7 @@ export function installScene(app, world) {
     if (!world.inMenu || app.perfTestRunning) return;
     world.closeGarage({ restoreCar: true });
     world.closeShop({ restoreCar: true });
+    if (typeof world.closeBazar === "function") world.closeBazar();
     if (typeof world.closeAccount === "function") world.closeAccount();
     world.missionsOpen = true;
     document.getElementById("mainMenu").classList.add("missions-open");
@@ -921,11 +940,17 @@ export function initializeMissions(app) {
     }
   };
   app.reconcileMissionResets();
+  if (typeof app.refreshMissionsRailBadge === "function") {
+    app.refreshMissionsRailBadge();
+  }
 }
 
 export function initializeMissionsScene(app, world) {
   world.missionsOpen = false;
   world.missionsRefreshTimer = null;
+  if (typeof app.refreshMissionsRailBadge === "function") {
+    app.refreshMissionsRailBadge();
+  }
 }
 
 export function bindMissionsControls(app, world) {

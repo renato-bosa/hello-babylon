@@ -6,6 +6,11 @@ import { installScene as installRacers, initializeRacers } from "./racers.js";
 import { installScene as installGarage, initializeGarage } from "./garage.js";
 import { installScene as installShop, initializeShop } from "./shop.js";
 import {
+  installScene as installBazar,
+  initializeBazar,
+  bindBazarControls,
+} from "./bazar.js";
+import {
   installScene as installMissions,
   initializeMissionsScene,
   bindMissionsControls,
@@ -29,6 +34,7 @@ export function createScene(app) {
   installRacers(app, world);
   installGarage(app, world);
   installShop(app, world);
+  installBazar(app, world);
   installMissions(app, world);
   installCameras(app, world);
   installPostRace(app, world);
@@ -40,11 +46,13 @@ export function createScene(app) {
   initializeRacers(app, world);
   initializeGarage(app, world);
   initializeShop(app, world);
+  initializeBazar(app, world);
   initializeMissionsScene(app, world);
   initializeCameras(app, world);
   initializeRaceState(app, world);
   initializeMenuInput(app, world);
   bindRaceControls(app, world);
+  bindBazarControls(app, world);
   bindAccountControls(app, world);
   bindMissionsControls(app, world);
   initializePerformanceDiagnostics(app, world);

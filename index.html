@@ -60,9 +60,14 @@
           <span class="icon">▶</span>
           Correr
         </button>
+        <button type="button" class="rail-btn" id="btnBazar" title="Bazar de fichas">
+          <span class="icon">✦</span>
+          Bazar
+        </button>
         <button type="button" class="rail-btn" id="btnShop" title="Loja de itens e prêmios">
           <span class="icon">▣</span>
           Loja
+          <span class="rail-claim-dot" aria-hidden="true"></span>
         </button>
         <button type="button" class="rail-btn" id="btnGarage" title="Trocar carro">
           <span class="icon">▣</span>
@@ -71,6 +76,7 @@
         <button type="button" class="rail-btn" id="btnMissions" title="Missões">
           <span class="icon">★</span>
           Missões
+          <span class="rail-claim-dot" aria-hidden="true"></span>
         </button>
       </aside>
 
@@ -147,6 +153,28 @@
         <p class="garage-car-index" id="garageCarIndex"></p>
         <div class="garage-actions">
           <button type="button" class="garage-equip" id="btnGarageEquip" disabled>Equipar</button>
+        </div>
+      </div>
+    </div>
+    <div id="bazarPanel" aria-hidden="true">
+      <div class="bazar-header">
+        <div class="bazar-header-text">
+          <h2>BAZAR</h2>
+          <p>Rastros especiais com fichas</p>
+        </div>
+      </div>
+      <button type="button" class="garage-nav prev" id="btnBazarPrev" aria-label="Item anterior">‹</button>
+      <button type="button" class="garage-nav next" id="btnBazarNext" aria-label="Próximo item">›</button>
+      <div class="garage-footer">
+        <div class="shop-offer-dots" id="bazarOfferDots"></div>
+        <div class="garage-footer-top">
+          <h2 class="garage-car-name" id="bazarItemName">—</h2>
+          <p class="garage-car-rarity" id="bazarItemBlurb"></p>
+        </div>
+        <p class="shop-price" id="bazarItemPrice"></p>
+        <p class="garage-car-index" id="bazarOfferIndex"></p>
+        <div class="garage-actions">
+          <button type="button" class="shop-buy" id="btnBazarBuy" disabled>Comprar</button>
         </div>
       </div>
     </div>

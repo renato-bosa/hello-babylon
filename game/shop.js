@@ -153,6 +153,7 @@ export function installScene(app, world) {
       buyBtn.textContent = "Comprar";
       prevBtn.style.visibility = "hidden";
       nextBtn.style.visibility = "hidden";
+      world.refreshShopRailBadge();
       return;
     }
 
@@ -212,6 +213,7 @@ export function installScene(app, world) {
       });
       dots.appendChild(dot);
     });
+    world.refreshShopRailBadge();
   };
 
   world.showShopOfferAt = function showShopOfferAt(index, options) {
@@ -326,6 +328,7 @@ export function installScene(app, world) {
     if (!world.inMenu || app.perfTestRunning) return;
     if (typeof world.closeMissions === "function") world.closeMissions();
     if (typeof world.closeAccount === "function") world.closeAccount();
+    if (typeof world.closeBazar === "function") world.closeBazar();
     world.closeGarage({ restoreCar: false });
     world.rollShopOffers();
     world.shopOpen = true;
@@ -392,6 +395,12 @@ export function installScene(app, world) {
     );
   };
 
+  world.refreshShopRailBadge = function refreshShopRailBadge() {
+    const btn = document.getElementById("btnShop");
+    if (!btn) return;
+    btn.classList.toggle("has-claim", world.canClaimDailyReward());
+  };
+
   world.ensureDailyFreeOffer = function ensureDailyFreeOffer() {
     const alreadyPresent = world.shopOffers.some(function (offer) {
       return offer.kind === "daily-free";
@@ -414,6 +423,7 @@ export function installScene(app, world) {
       world.getDailyStamp()
     );
     app.refreshMoneyLabel();
+    world.refreshShopRailBadge();
     world.showShopRewardToast("Prêmio grátis recebido: " + rewardLabel);
   };
 
@@ -725,6 +735,7 @@ export function initializeShop(app, world) {
   world.shopItemPreview = null;
   world.shopItemPreviewId = null;
   world.shopRewardToastTimer = null;
+  world.refreshShopRailBadge();
   world.SHOP_FILLER_ITEMS = {
     multiplier: {
       id: "multiplier",

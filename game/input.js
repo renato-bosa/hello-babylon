@@ -88,6 +88,13 @@ export function installScene(app, world) {
       app.consumeVirtualBack();
       return;
     }
+    if (world.bazarOpen) {
+      if (leftPressed) world.stepBazar(-1);
+      if (rightPressed) world.stepBazar(1);
+      if (app.consumeVirtualConfirm()) world.buyBazarOffer();
+      if (app.consumeVirtualBack()) world.closeBazar();
+      return;
+    }
     if (world.shopOpen) {
       if (leftPressed) world.stepShop(-1);
       if (rightPressed) world.stepShop(1);

@@ -57,6 +57,7 @@ export function initializeMultiplayer(app, world) {
     if (!world.inMenu || app.perfTestRunning || app.botBench.active) return;
     world.closeGarage();
     world.closeShop();
+    if (typeof world.closeBazar === "function") world.closeBazar();
     world.closeMissions();
     world.closeAccount();
     mp.open = true;

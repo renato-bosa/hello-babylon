@@ -720,6 +720,7 @@ export function bindAccountControls(app, world) {
     if (!world.inMenu || app.perfTestRunning) return;
     world.closeGarage({ restoreCar: true });
     world.closeShop({ restoreCar: true });
+    if (typeof world.closeBazar === "function") world.closeBazar();
     if (typeof world.closeMissions === "function") world.closeMissions();
     world.accountOpen = true;
     document.getElementById("mainMenu").classList.add("account-open");
@@ -734,6 +735,7 @@ export function bindAccountControls(app, world) {
     if (!world.inMenu || app.perfTestRunning) return;
     world.closeGarage({ restoreCar: true });
     world.closeShop({ restoreCar: true });
+    if (typeof world.closeBazar === "function") world.closeBazar();
     if (typeof world.closeMissions === "function") world.closeMissions();
     world.closeAccount();
     world.syncMobileControlsVisibility();

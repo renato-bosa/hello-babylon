@@ -6,6 +6,7 @@ import { installApp as installPhysics, initializePhysics } from "./game/physics.
 import { installApp as installInput, bindDriveControls } from "./game/input.js";
 import { installApp as installGeometry, initializeSceneryCache } from "./game/geometry.js";
 import { installApp as installShopPreviews, initializeCarFactory } from "./game/shop-previews.js";
+import { installApp as installBazar } from "./game/bazar.js";
 import { installApp as installTrackPath } from "./game/track-path.js";
 import { installApp as installDiagnostics, initializeDiagnostics, bindDiagnosticsControls } from "./game/diagnostics.js";
 import { startRenderLoop } from "./game/loop.js";
@@ -21,6 +22,7 @@ installPhysics(app);
 installInput(app);
 installGeometry(app);
 installShopPreviews(app);
+installBazar(app);
 installTrackPath(app);
 installDiagnostics(app);
 

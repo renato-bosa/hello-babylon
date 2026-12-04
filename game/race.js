@@ -97,6 +97,7 @@ export function installScene(app, world) {
     world.enterMenuCamera();
     if (typeof world.closeMissions === "function") world.closeMissions();
     if (typeof world.closeAccount === "function") world.closeAccount();
+    if (typeof world.closeBazar === "function") world.closeBazar();
     world.syncMobileControlsVisibility();
     if (typeof app.playPendingRewardCelebrations === "function") {
       requestAnimationFrame(function () {
@@ -121,6 +122,7 @@ export function installScene(app, world) {
   world.startRaceFromMenu = function startRaceFromMenu() {
     if (world.multiplayer?.open || world.multiplayer?.racing) return;
     if (typeof world.closeMissions === "function") world.closeMissions();
+    if (typeof world.closeBazar === "function") world.closeBazar();
     const ticketCost =
       typeof app.getTrackTicketCost === "function"
         ? app.getTrackTicketCost()
@@ -148,6 +150,8 @@ export function installScene(app, world) {
     world.resetPostRaceView();
     world.closeGarage();
     world.closeShop();
+    if (typeof world.closeBazar === "function") world.closeBazar();
+    if (typeof world.clearTrailFx === "function") world.clearTrailFx();
     // Garante que a corrida usa o carro equipado (não o preview bloqueado)
     if (world.player.carModelId !== world.equippedCarId) {
       world.rebuildPlayerCar(world.equippedCarId, { saveEquip: true });
@@ -247,6 +251,22 @@ export function bindRaceControls(app, world) {
       }
     }
     if (!world.inMenu) return;
+    if (world.bazarOpen) {
+      if (e.code === "ArrowLeft" || e.code === "KeyA") {
+        e.preventDefault();
+        world.stepBazar(-1);
+      } else if (e.code === "ArrowRight" || e.code === "KeyD") {
+        e.preventDefault();
+        world.stepBazar(1);
+      } else if (e.code === "Enter" || e.code === "KeyE") {
+        e.preventDefault();
+        world.buyBazarOffer();
+      } else if (e.code === "Escape") {
+        e.preventDefault();
+        world.closeBazar();
+      }
+      return;
+    }
     if (world.shopOpen) {
       if (e.code === "ArrowLeft" || e.code === "KeyA") {
         e.preventDefault();

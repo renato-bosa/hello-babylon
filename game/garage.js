@@ -37,6 +37,7 @@ export function installScene(app, world) {
     if (
       !world.garageOpen &&
       !world.shopOpen &&
+      !world.bazarOpen &&
       !world.missionsOpen &&
       !world.accountOpen
     ) {
@@ -141,6 +142,7 @@ export function installScene(app, world) {
     if (!world.inMenu || app.perfTestRunning) return;
     if (typeof world.closeMissions === "function") world.closeMissions();
     if (typeof world.closeAccount === "function") world.closeAccount();
+    if (typeof world.closeBazar === "function") world.closeBazar();
     world.closeShop({ restoreCar: false });
     world.garagePreviewId = null;
     const ids = world.getGarageCarIds();
