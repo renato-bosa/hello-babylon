@@ -64,8 +64,11 @@ export class LocalPrediction {
     mesh.rotation.copyFrom(this.racer.mesh.rotation).addInPlace(this.rotationOffset);
     // Extrapolate less than one physics step, keeping render cadence independent
     // of the 60 Hz simulation, including 144 Hz screens.
-    mesh.position.x += Math.sin(this.racer.mesh.rotation.y) * this.racer.speed * this.accumulator;
-    mesh.position.z += Math.cos(this.racer.mesh.rotation.y) * this.racer.speed * this.accumulator;
+    const move =
+      this.racer.speed * (this.racer.padMult == null ? 1 : this.racer.padMult) *
+      this.accumulator;
+    mesh.position.x += Math.sin(this.racer.mesh.rotation.y) * move;
+    mesh.position.z += Math.cos(this.racer.mesh.rotation.y) * move;
   }
 }
 

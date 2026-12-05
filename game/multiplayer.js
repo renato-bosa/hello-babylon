@@ -142,6 +142,7 @@ export function initializeMultiplayer(app, world) {
     busy = false;
     for (const racer of mp.remotes.values()) racer.mesh.dispose();
     mp.remotes.clear();
+    if (typeof world.clearTrailFx === "function") world.clearTrailFx();
     world.player.name = "Você";
     world.player.finished = false;
     world.player.finishTime = null;
@@ -211,7 +212,17 @@ export function initializeMultiplayer(app, world) {
       const client = new sdk.Client(url);
       const name = el("mpName").value.trim().slice(0, 20) || "Piloto";
       localStorage.setItem("neonRush.multiplayerName", name);
-      const options = { protocol: PROTOCOL, name, carId: world.equippedCarId, trackId: window.NEON_RUSH_ACTIVE_TRACK, visibility: el("mpVisibility").value };
+      const options = {
+        protocol: PROTOCOL,
+        name,
+        carId: world.equippedCarId,
+        trailId:
+          typeof app.loadEquippedTrailId === "function"
+            ? app.loadEquippedTrailId()
+            : null,
+        trackId: window.NEON_RUSH_ACTIVE_TRACK,
+        visibility: el("mpVisibility").value,
+      };
       const room = create ? await client.create("private_race", options) : await client.joinById(code, options);
       if (operation !== mp.operation) { room.leave(); return; }
       mp.room = room;
@@ -299,6 +310,8 @@ export function initializeMultiplayer(app, world) {
       Object.assign(racer, {
         speed: state.speed, progress: state.progress, lapsCompleted: state.laps,
         finished: state.finished, finishTime: state.finishTime, dnf: state.dnf,
+        trailId: state.trailId || null,
+        throttling: !!state.throttling,
       });
       racer.netState = state;
       if (racer.isPlayer) mp.prediction.reconcile(state, performance.now());
@@ -349,6 +362,8 @@ export function initializeMultiplayer(app, world) {
       if (!own) mp.remotes.set(state.id, racer);
       racer.name = own ? "Você" : state.name;
       racer.finished = false;
+      racer.trailId = state.trailId || null;
+      racer.throttling = false;
       racer.networkCollisionTime = 0;
       // Reuse the existing voices instead of allocating audio nodes per room.
       const engineId = own ? "player" : ["rivalA", "rivalB", "rivalC"][remoteAudioIndex++];
@@ -462,6 +477,34 @@ export function initializeMultiplayer(app, world) {
     app.setProgressHud(hudRacer.progress || 0, `${Math.round((hudRacer.progress || 0) * 100)}%`,
       hudRacer.finished ? "Chegou! Aguardando jogadores" : world.track.totalLaps > 1
         ? `Volta ${Math.min(world.track.totalLaps, hudRacer.lapsCompleted + 1)}/${world.track.totalLaps}` : "Progresso");
+    if (typeof world.updateTrailFx === "function") {
+      const trailEmitters = world.racers.map(function (racer) {
+        const trailId = racer.isPlayer
+          ? (typeof app.loadEquippedTrailId === "function"
+              ? app.loadEquippedTrailId()
+              : racer.trailId)
+          : racer.trailId;
+        const speed = racer.isPlayer
+          ? mp.prediction.racer.speed
+          : racer.speed;
+        const emitting = racer.isPlayer
+          ? !!input.up &&
+            !racer.finished &&
+            !racer.dnf &&
+            Math.abs(speed) > 6
+          : !!racer.throttling &&
+            !racer.finished &&
+            !racer.dnf &&
+            Math.abs(speed) > 6;
+        return {
+          trailId: trailId,
+          mesh: racer.mesh,
+          emitting: emitting && snapshot.phase === "racing",
+          emitKey: racer.id,
+        };
+      });
+      world.updateTrailFx(dt, { emitters: trailEmitters });
+    }
   };
 
   window.addEventListener("keydown", event => {

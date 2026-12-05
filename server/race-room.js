@@ -5,6 +5,7 @@ import { NETWORK_PROTOCOL, STEP, MAX_PENDING, capturePhysics, sanitizeInput } fr
 
 export const PROTOCOL = NETWORK_PROTOCOL;
 const idleInput = () => ({ up: false, down: false, left: false, right: false });
+const BAZAR_TRAIL_IDS = new Set(["smoke-gray", "smoke-pink", "trophy-trail"]);
 
 export class RaceRoom extends Room {
   async onCreate(options = {}) {
@@ -66,7 +67,8 @@ export class RaceRoom extends Room {
     this.players.set(client.sessionId, {
       id: client.sessionId, name: name || "Piloto", ready: false, connected: true,
       carId: Object.hasOwn(cars, options.carId) ? options.carId : "starter",
-      queue: [], received: 0, ack: 0, credit: 0, inputAt: 0,
+      trailId: BAZAR_TRAIL_IDS.has(options.trailId) ? options.trailId : null,
+      queue: [], received: 0, ack: 0, credit: 0, inputAt: 0, throttling: false,
     });
     this.hostId ||= client.sessionId;
     this.publish();
@@ -108,12 +110,14 @@ export class RaceRoom extends Room {
         if (Date.now() - player.inputAt >= 500) {
           player.queue.length = 0;
           player.ack = player.received;
+          player.throttling = false;
           this.sim.world.applyDrive(racer, idleInput(), STEP);
           player.credit = 0;
         } else {
           while (player.queue.length && player.credit + 1e-9 >= STEP) {
             const command = player.queue.shift();
             this.sim.world.applyDrive(racer, command.input, STEP);
+            player.throttling = !!command.input.up;
             player.ack = command.seq;
             player.credit -= STEP;
           }
@@ -144,11 +148,13 @@ export class RaceRoom extends Room {
         const racer = this.sim?.world.racers.find(r => r.id === player.id);
         return {
           id: player.id, name: player.name, carId: player.carId,
+          trailId: player.trailId || null,
           ready: player.ready, connected: player.connected,
           ...(racer ? {
             position: racer.mesh.position.asArray(), rotation: racer.mesh.rotation.asArray(),
             speed: racer.speed, progress: racer.progress, laps: racer.lapsCompleted,
             finished: racer.finished, finishTime: racer.finishTime, dnf: !!racer.dnf,
+            throttling: !!player.throttling,
             ack: player.ack, physics: capturePhysics(racer),
           } : {}),
         };

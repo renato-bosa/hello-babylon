@@ -171,7 +171,7 @@ export function installScene(app, world) {
     const def = app.getTrailDef(trailId);
     if (!def) return;
     const fx = world.ensureTrailFx();
-    if (fx.particles.length > 48) {
+    if (fx.particles.length > 72) {
       const old = fx.particles.shift();
       if (old && old.mesh) old.mesh.dispose();
     }
@@ -214,31 +214,56 @@ export function installScene(app, world) {
     });
   };
 
+  // emitters: [{ trailId, mesh, emitting, demo?, emitKey? }]
   world.updateTrailFx = function updateTrailFx(dt, opts) {
     const options = opts || {};
     const fx = world.ensureTrailFx();
-    const trailId =
-      options.trailId != null
-        ? options.trailId
-        : app.loadEquippedTrailId();
-    const emitting = !!options.emitting && !!trailId && !!app.getTrailDef(trailId);
-
-    if (emitting && world.player && world.player.mesh) {
-      const rate = options.demo ? 14 : 22;
-      fx.emitAcc += dt * rate;
-      const yaw = world.player.mesh.rotation.y;
-      const back = new BABYLON.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
-      while (fx.emitAcc >= 1) {
-        fx.emitAcc -= 1;
-        world.spawnTrailParticle(
-          trailId,
-          world.player.mesh.position,
-          back
-        );
-      }
-    } else {
-      fx.emitAcc = 0;
+    let emitters = options.emitters;
+    if (!emitters) {
+      const trailId =
+        options.trailId != null
+          ? options.trailId
+          : app.loadEquippedTrailId();
+      emitters = [
+        {
+          trailId: trailId,
+          mesh: world.player && world.player.mesh,
+          emitting: !!options.emitting,
+          demo: !!options.demo,
+          emitKey: "player",
+        },
+      ];
     }
+    if (!fx.emitAccByKey) fx.emitAccByKey = {};
+
+    const activeKeys = {};
+    for (let i = 0; i < emitters.length; i++) {
+      const emitter = emitters[i];
+      const trailId = emitter.trailId;
+      const mesh = emitter.mesh;
+      const key = emitter.emitKey || trailId || "default";
+      activeKeys[key] = true;
+      const canEmit =
+        !!emitter.emitting &&
+        !!trailId &&
+        !!app.getTrailDef(trailId) &&
+        !!mesh;
+      if (!canEmit) {
+        fx.emitAccByKey[key] = 0;
+        continue;
+      }
+      const rate = emitter.demo ? 14 : 22;
+      fx.emitAccByKey[key] = (fx.emitAccByKey[key] || 0) + dt * rate;
+      const yaw = mesh.rotation.y;
+      const back = new BABYLON.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+      while (fx.emitAccByKey[key] >= 1) {
+        fx.emitAccByKey[key] -= 1;
+        world.spawnTrailParticle(trailId, mesh.position, back);
+      }
+    }
+    Object.keys(fx.emitAccByKey).forEach(function (key) {
+      if (!activeKeys[key]) delete fx.emitAccByKey[key];
+    });
 
     for (let i = fx.particles.length - 1; i >= 0; i--) {
       const p = fx.particles[i];
