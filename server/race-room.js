@@ -6,6 +6,15 @@ import { NETWORK_PROTOCOL, STEP, MAX_PENDING, capturePhysics, sanitizeInput } fr
 export const PROTOCOL = NETWORK_PROTOCOL;
 const idleInput = () => ({ up: false, down: false, left: false, right: false });
 const BAZAR_TRAIL_IDS = new Set(["smoke-gray", "smoke-pink", "trophy-trail"]);
+const BAZAR_PIN_IDS = new Set([
+  "pin-heart",
+  "pin-wave",
+  "pin-gg",
+  "pin-fire",
+  "pin-bolt",
+  "pin-crown",
+]);
+const PIN_COOLDOWN_MS = 2200;
 
 export class RaceRoom extends Room {
   async onCreate(options = {}) {
@@ -49,6 +58,16 @@ export class RaceRoom extends Room {
       }
       player.inputAt = Date.now();
     });
+    this.onMessage("pin", (client) => {
+      const player = this.players.get(client.sessionId);
+      if (!player || this.phase !== "racing" || !player.pinId) return;
+      const racer = this.sim?.world.racers.find(r => r.id === client.sessionId);
+      if (!racer || racer.finished || racer.dnf) return;
+      const now = Date.now();
+      if (now - (player.pinAt || 0) < PIN_COOLDOWN_MS) return;
+      player.pinAt = now;
+      this.broadcast("pin", { id: client.sessionId, pinId: player.pinId });
+    });
     // Clock owns these timers and clears them when the room is disposed.
     this.setSimulationInterval(dt => this.update(dt), 1000 / 60);
     this.clock.setInterval(() => this.publish(), 50);
@@ -68,6 +87,8 @@ export class RaceRoom extends Room {
       id: client.sessionId, name: name || "Piloto", ready: false, connected: true,
       carId: Object.hasOwn(cars, options.carId) ? options.carId : "starter",
       trailId: BAZAR_TRAIL_IDS.has(options.trailId) ? options.trailId : null,
+      pinId: BAZAR_PIN_IDS.has(options.pinId) ? options.pinId : null,
+      pinAt: 0,
       queue: [], received: 0, ack: 0, credit: 0, inputAt: 0, throttling: false,
     });
     this.hostId ||= client.sessionId;

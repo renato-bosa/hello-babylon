@@ -33,15 +33,40 @@ export function startRaceLoop(app, world) {
         spinMesh.rotation.y += dt * 0.55;
         world.menuCamera.alpha += dt * 0.22;
         if (typeof world.updateTrailFx === "function") {
-          const demoTrail =
-            world.bazarOpen && app.BAZAR_TRAILS[world.bazarIndex]
-              ? app.BAZAR_TRAILS[world.bazarIndex].id
+          const catalog =
+            typeof app.getBazarCatalog === "function"
+              ? app.getBazarCatalog()
+              : app.BAZAR_TRAILS;
+          const offer =
+            world.bazarOpen && catalog[world.bazarIndex]
+              ? catalog[world.bazarIndex]
               : null;
+          const demoTrail =
+            offer && offer.kind !== "pin" ? offer.id : null;
           world.updateTrailFx(dt, {
             emitting: !!demoTrail,
             trailId: demoTrail,
             demo: true,
           });
+          if (typeof world.updatePinFx === "function") {
+            world.updatePinFx(dt);
+            if (
+              offer &&
+              offer.kind === "pin" &&
+              typeof world.spawnPinFx === "function"
+            ) {
+              const fx = world.ensurePinFx();
+              fx.demoTimer = (fx.demoTimer || 0) + dt;
+              if (fx.demoTimer >= 2.1) {
+                fx.demoTimer = 0;
+                world.spawnPinFx(world.player.mesh, offer.id, {
+                  ownerId: "demo",
+                  demo: true,
+                  force: true,
+                });
+              }
+            }
+          }
         }
       }
       return;
@@ -67,6 +92,7 @@ export function startRaceLoop(app, world) {
       if (typeof world.updateTrailFx === "function") {
         world.updateTrailFx(dt, { emitting: false });
       }
+      if (typeof world.updatePinFx === "function") world.updatePinFx(dt);
       return;
     }
 
@@ -128,6 +154,19 @@ export function startRaceLoop(app, world) {
           !world.player.finished &&
           Math.abs(world.player.speed) > 6,
       });
+    }
+    if (typeof app.consumePinPress === "function" && app.consumePinPress()) {
+      if (
+        !world.player.finished &&
+        !world.raceOver &&
+        typeof world.tryFireEquippedPin === "function"
+      ) {
+        world.tryFireEquippedPin({ ownerId: "player" });
+      }
+    }
+    if (typeof world.updatePinFx === "function") world.updatePinFx(dt);
+    if (typeof world.syncPinMobileButton === "function") {
+      world.syncPinMobileButton();
     }
     world.updatePostRaceView();
 

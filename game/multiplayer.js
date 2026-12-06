@@ -143,6 +143,7 @@ export function initializeMultiplayer(app, world) {
     for (const racer of mp.remotes.values()) racer.mesh.dispose();
     mp.remotes.clear();
     if (typeof world.clearTrailFx === "function") world.clearTrailFx();
+    if (typeof world.clearPinFx === "function") world.clearPinFx();
     world.player.name = "Você";
     world.player.finished = false;
     world.player.finishTime = null;
@@ -220,6 +221,10 @@ export function initializeMultiplayer(app, world) {
           typeof app.loadEquippedTrailId === "function"
             ? app.loadEquippedTrailId()
             : null,
+        pinId:
+          typeof app.loadEquippedPinId === "function"
+            ? app.loadEquippedPinId()
+            : null,
         trackId: window.NEON_RUSH_ACTIVE_TRACK,
         visibility: el("mpVisibility").value,
       };
@@ -237,6 +242,17 @@ export function initializeMultiplayer(app, world) {
           cleanup();
           open("Não foi possível preparar a corrida. Volte a entrar na sala.");
         }
+      });
+      room.onMessage("pin", payload => {
+        if (mp.room !== room || !payload || !payload.id || !payload.pinId) return;
+        // Local já mostrou no disparo; só aplica o eco dos outros.
+        if (payload.id === room.sessionId) return;
+        const racer = world.racers.find(r => r.id === payload.id);
+        if (!racer || !racer.mesh || typeof world.spawnPinFx !== "function") return;
+        world.spawnPinFx(racer.mesh, payload.pinId, {
+          ownerId: payload.id,
+          force: true,
+        });
       });
       room.onError(() => { status.textContent = "Falha na conexão com a sala."; });
       room.onLeave(() => {
@@ -504,6 +520,25 @@ export function initializeMultiplayer(app, world) {
         };
       });
       world.updateTrailFx(dt, { emitters: trailEmitters });
+    }
+    if (
+      snapshot.phase === "racing" &&
+      !world.raceOver &&
+      !world.player.finished &&
+      !world.player.dnf &&
+      typeof app.consumePinPress === "function" &&
+      app.consumePinPress() &&
+      typeof world.tryFireEquippedPin === "function"
+    ) {
+      const fired = world.tryFireEquippedPin({
+        ownerId: mp.room.sessionId,
+        mesh: world.player.mesh,
+      });
+      if (fired) mp.room.send("pin");
+    }
+    if (typeof world.updatePinFx === "function") world.updatePinFx(dt);
+    if (typeof world.syncPinMobileButton === "function") {
+      world.syncPinMobileButton();
     }
   };
 

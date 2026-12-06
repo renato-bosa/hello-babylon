@@ -6,6 +6,7 @@
     down: false,
     confirmJustPressed: false,
     backJustPressed: false,
+    pinJustPressed: false,
   };
 
   function isTouchDevice() {
@@ -31,6 +32,7 @@
       right: document.getElementById("btn-right"),
       accel: document.getElementById("btn-accel"),
       brake: document.getElementById("btn-brake"),
+      pin: document.getElementById("btn-pin"),
     };
 
     const activeTouches = new Map();
@@ -42,6 +44,8 @@
       } else if (control === "brake") {
         window.virtualControls.down = true;
         window.virtualControls.backJustPressed = true;
+      } else if (control === "pin") {
+        window.virtualControls.pinJustPressed = true;
       } else {
         window.virtualControls[control] = true;
       }
@@ -61,7 +65,7 @@
 
     function getButtonAtPoint(x, y) {
       for (const [control, element] of Object.entries(buttons)) {
-        if (!element) continue;
+        if (!element || element.hidden) continue;
         const rect = element.getBoundingClientRect();
 
         if (control === "left" || control === "right") {

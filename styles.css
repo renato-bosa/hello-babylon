@@ -2627,6 +2627,21 @@ html:has(#mpDialog[open]), body:has(#mpDialog[open]) { touch-action: pan-y; }
   background: rgba(255, 80, 120, 0.12);
 }
 
+#btn-pin {
+  bottom: calc(130px + env(safe-area-inset-bottom, 0px));
+  right: calc(100px + env(safe-area-inset-right, 0px));
+  width: 54px;
+  height: 54px;
+  font-size: 22px;
+  color: rgba(255, 210, 74, 0.9);
+  border-color: rgba(255, 210, 74, 0.45);
+  background: rgba(255, 210, 74, 0.12);
+}
+
+#btn-pin[hidden] {
+  display: none !important;
+}
+
 @media (max-width: 480px) {
   #dpad-container {
     height: 60px;
@@ -2653,6 +2668,14 @@ html:has(#mpDialog[open]), body:has(#mpDialog[open]) { touch-action: pan-y; }
     right: calc(22px + env(safe-area-inset-right, 0px));
     width: 45px;
     height: 45px;
+    font-size: 16px;
+  }
+
+  #btn-pin {
+    bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+    right: calc(78px + env(safe-area-inset-right, 0px));
+    width: 42px;
+    height: 42px;
     font-size: 16px;
   }
 }

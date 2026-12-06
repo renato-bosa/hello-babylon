@@ -158,6 +158,7 @@ export function installScene(app, world) {
     world.closeShop();
     if (typeof world.closeBazar === "function") world.closeBazar();
     if (typeof world.clearTrailFx === "function") world.clearTrailFx();
+    if (typeof world.clearPinFx === "function") world.clearPinFx();
     // Garante que a corrida usa o carro equipado (não o preview bloqueado)
     if (world.player.carModelId !== world.equippedCarId) {
       world.rebuildPlayerCar(world.equippedCarId, { saveEquip: true });

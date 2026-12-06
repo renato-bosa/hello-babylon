@@ -4,7 +4,7 @@ import { installApp as installPath } from "./track-path.js";
 import { installApp as installPhysics, installScene as installDrive, initializePhysics } from "./physics.js";
 import { installScene as installRace } from "./race.js";
 
-export const NETWORK_PROTOCOL = 3;
+export const NETWORK_PROTOCOL = 4;
 export const STEP = 1 / 60;
 export const MAX_PENDING = 120;
 const fields = ["speed", "padMult", "distAlong", "lapsCompleted", "lapBacktracks", "closedPathDistance",

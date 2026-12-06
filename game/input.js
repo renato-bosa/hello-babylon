@@ -46,9 +46,18 @@ export function installScene(app, world) {
       window.isNeonRushTouchDevice();
     const hint = document.getElementById("hudControlsHint");
     if (hint) {
+      const pinHint =
+        typeof app.loadEquippedPinId === "function" && app.loadEquippedPinId()
+          ? touch
+            ? " · pin"
+            : " · E pin"
+          : "";
       hint.textContent = touch
-        ? "▲ acelerar · ▼ frear · ← → virar"
-        : "↑ acelerar · ↓ frear · ← → virar";
+        ? "▲ acelerar · ▼ frear · ← → virar" + pinHint
+        : "↑ acelerar · ↓ frear · ← → virar" + pinHint;
+    }
+    if (typeof world.syncPinMobileButton === "function") {
+      world.syncPinMobileButton();
     }
     // Controles de corrida só na pista / pós-corrida — nunca no menu
     // (hub, loja, garagem, missões já têm UI própria).
