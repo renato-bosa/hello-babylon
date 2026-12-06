@@ -100,14 +100,14 @@ export function installScene(app, world) {
       const p = world.trailFx.particles.pop();
       if (p && p.mesh) p.mesh.dispose();
     }
-    world.trailFx.emitAcc = 0;
+    world.trailFx.emitAccByKey = {};
   };
 
   world.ensureTrailFx = function ensureTrailFx() {
     if (world.trailFx) return world.trailFx;
     world.trailFx = {
       particles: [],
-      emitAcc: 0,
+      emitAccByKey: {},
       smokeMats: {},
       emojiMats: {},
     };

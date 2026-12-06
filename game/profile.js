@@ -449,10 +449,12 @@ export function installApp(app) {
     const table = app.getCoinRewardsForActiveTrack();
     const base = table[place] || 0;
     const multCharges = app.loadPendingCoinMultiplier();
-    const multiplier = multCharges > 0 ? app.COIN_MULTIPLIER_VALUE : 1;
+    // Só gasta a carga ×3 quando há moedas a multiplicar (ex.: 3º dá 0).
+    const multiplier =
+      multCharges > 0 && base > 0 ? app.COIN_MULTIPLIER_VALUE : 1;
     const gained = base * multiplier;
     const from = app.coins;
-    if (multCharges > 0) {
+    if (multCharges > 0 && base > 0) {
       app.savePendingCoinMultiplier(multCharges - 1);
     }
     if (gained > 0) {

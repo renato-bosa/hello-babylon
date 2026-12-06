@@ -99,6 +99,12 @@ export function installScene(app, world) {
     if (typeof world.closeAccount === "function") world.closeAccount();
     if (typeof world.closeBazar === "function") world.closeBazar();
     world.syncMobileControlsVisibility();
+    if (typeof world.refreshShopRailBadge === "function") {
+      world.refreshShopRailBadge();
+    }
+    if (typeof app.refreshMissionsRailBadge === "function") {
+      app.refreshMissionsRailBadge();
+    }
     if (typeof app.playPendingRewardCelebrations === "function") {
       requestAnimationFrame(function () {
         app.playPendingRewardCelebrations();

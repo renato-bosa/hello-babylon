@@ -63,6 +63,10 @@ export function startRaceLoop(app, world) {
           GameAudio.playCountdownBeep(false);
         }
       }
+      // Envelhece partículas remanescentes (ex.: demo do Bazar) sem emitir.
+      if (typeof world.updateTrailFx === "function") {
+        world.updateTrailFx(dt, { emitting: false });
+      }
       return;
     }
 

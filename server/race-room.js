@@ -114,13 +114,17 @@ export class RaceRoom extends Room {
           this.sim.world.applyDrive(racer, idleInput(), STEP);
           player.credit = 0;
         } else {
+          let applied = false;
           while (player.queue.length && player.credit + 1e-9 >= STEP) {
             const command = player.queue.shift();
             this.sim.world.applyDrive(racer, command.input, STEP);
             player.throttling = !!command.input.up;
             player.ack = command.seq;
             player.credit -= STEP;
+            applied = true;
           }
+          // Sem comando neste tick o carro não avança — não deixar trail preso em "up".
+          if (!applied) player.throttling = false;
         }
       }
       this.accumulator -= 1 / 60;
