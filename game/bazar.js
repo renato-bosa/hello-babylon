@@ -273,6 +273,7 @@ export function installScene(app, world) {
       const p = world.pinFx.active.pop();
       if (p && p.mesh) p.mesh.dispose();
       if (p && p.ownsMat && p.mat) p.mat.dispose();
+      if (p && p.ownsMat && p.tex) p.tex.dispose();
     }
     world.pinFx.demoTimer = 0;
   };
@@ -392,6 +393,27 @@ export function installScene(app, world) {
     ctx.restore();
   };
 
+  world.buildPinMaterial = function buildPinMaterial(name, tex, rgb) {
+    const mat = new BABYLON.StandardMaterial(name, world.scene);
+    const c = rgb || [1, 1, 1];
+    mat.diffuseTexture = tex;
+    mat.emissiveTexture = tex;
+    mat.opacityTexture = tex;
+    mat.backFaceCulling = false;
+    mat.disableLighting = true;
+    mat.useAlphaFromDiffuseTexture = true;
+    mat.transparencyMode = BABYLON.Material.MATERIAL_ALPHABLEND;
+    mat.emissiveColor = new BABYLON.Color3(1, 1, 1);
+    mat.diffuseColor = new BABYLON.Color3(c[0], c[1], c[2]);
+    return mat;
+  };
+
+  world.paintPinTexture = function paintPinTexture(tex, art, rgb) {
+    const ctx = tex.getContext();
+    world.drawPinArt(ctx, 128, art, rgb);
+    tex.update();
+  };
+
   world.getPinMat = function getPinMat(pinId) {
     const fx = world.ensurePinFx();
     if (fx.mats[pinId]) return fx.mats[pinId];
@@ -403,21 +425,26 @@ export function installScene(app, world) {
       false
     );
     tex.hasAlpha = true;
-    const ctx = tex.getContext();
-    world.drawPinArt(ctx, 128, def && def.art, def && def.color);
-    tex.update();
-    const mat = new BABYLON.StandardMaterial("pinMat_" + pinId, world.scene);
-    mat.diffuseTexture = tex;
-    mat.emissiveTexture = tex;
-    mat.opacityTexture = tex;
-    mat.backFaceCulling = false;
-    mat.disableLighting = true;
-    mat.useAlphaFromDiffuseTexture = true;
     const c = (def && def.color) || [1, 1, 1];
-    mat.emissiveColor = new BABYLON.Color3(c[0], c[1], c[2]);
-    mat.diffuseColor = new BABYLON.Color3(1, 1, 1);
+    world.paintPinTexture(tex, def && def.art, c);
+    const mat = world.buildPinMaterial("pinMat_" + pinId, tex, c);
     fx.mats[pinId] = { mat: mat, tex: tex };
     return fx.mats[pinId];
+  };
+
+  world.makePinMatInstance = function makePinMatInstance(pinId, name) {
+    const def = app.getPinDef(pinId);
+    const tex = new BABYLON.DynamicTexture(
+      (name || "pinTexLive_" + pinId) + "_tex",
+      { width: 128, height: 128 },
+      world.scene,
+      false
+    );
+    tex.hasAlpha = true;
+    const c = (def && def.color) || [1, 1, 1];
+    world.paintPinTexture(tex, def && def.art, c);
+    const mat = world.buildPinMaterial(name || "pinMatLive_" + pinId, tex, c);
+    return { mat: mat, tex: tex };
   };
 
   world.spawnPinFx = function spawnPinFx(anchorMesh, pinId, opts) {
@@ -436,21 +463,29 @@ export function installScene(app, world) {
         const old = fx.active[i];
         if (old.mesh) old.mesh.dispose();
         if (old.ownsMat && old.mat) old.mat.dispose();
+        if (old.ownsMat && old.tex) old.tex.dispose();
         fx.active.splice(i, 1);
       }
     }
-    const entry = world.getPinMat(pinId);
     const mesh = BABYLON.MeshBuilder.CreatePlane(
       "pinFx_" + ownerId + "_" + fx.active.length,
       { width: 1.35, height: 1.35 },
       world.scene
     );
     mesh.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
-    // Animações mutam emissive — clona pra não misturar com outro piloto/demo.
-    const mat =
-      def.anim && def.anim !== "none"
-        ? entry.mat.clone("pinMatLive_" + ownerId + "_" + Date.now())
-        : entry.mat;
+    const animated = !!(def.anim && def.anim !== "none");
+    let mat;
+    let tex = null;
+    if (animated) {
+      const live = world.makePinMatInstance(
+        pinId,
+        "pinMatLive_" + ownerId + "_" + Date.now()
+      );
+      mat = live.mat;
+      tex = live.tex;
+    } else {
+      mat = world.getPinMat(pinId).mat;
+    }
     mesh.material = mat;
     mesh.position.copyFrom(anchorMesh.position);
     mesh.position.y += 2.4;
@@ -459,7 +494,8 @@ export function installScene(app, world) {
     fx.active.push({
       mesh: mesh,
       mat: mat,
-      ownsMat: mat !== entry.mat,
+      tex: tex,
+      ownsMat: animated,
       anchor: anchorMesh,
       ownerId: ownerId,
       pinId: pinId,
@@ -468,6 +504,7 @@ export function installScene(app, world) {
       life: life,
       baseY: 2.4,
       demo: !!options.demo,
+      lastPaintKey: "",
     });
     return true;
   };
@@ -498,6 +535,7 @@ export function installScene(app, world) {
       if (!p.mesh || p.age >= p.life) {
         if (p.mesh) p.mesh.dispose();
         if (p.ownsMat && p.mat) p.mat.dispose();
+        if (p.ownsMat && p.tex) p.tex.dispose();
         fx.active.splice(i, 1);
         continue;
       }
@@ -520,16 +558,29 @@ export function installScene(app, world) {
       p.mesh.scaling.setAll(scale);
       p.mesh.visibility = t < 0.75 ? 1 : 1 - (t - 0.75) / 0.25;
 
-      if (p.def.anim === "colorPulse" || p.def.anim === "showcase") {
+      if (
+        p.tex &&
+        (p.def.anim === "colorPulse" || p.def.anim === "showcase")
+      ) {
         const a = p.def.color || [1, 1, 1];
         const b = p.def.colorB || a;
-        const u = 0.5 + 0.5 * Math.sin(p.age * (p.def.anim === "showcase" ? 7 : 9));
-        if (p.mat) {
-          p.mat.emissiveColor.set(
-            a[0] + (b[0] - a[0]) * u,
-            a[1] + (b[1] - a[1]) * u,
-            a[2] + (b[2] - a[2]) * u
-          );
+        const u =
+          0.5 + 0.5 * Math.sin(p.age * (p.def.anim === "showcase" ? 7 : 9));
+        const rgb = [
+          a[0] + (b[0] - a[0]) * u,
+          a[1] + (b[1] - a[1]) * u,
+          a[2] + (b[2] - a[2]) * u,
+        ];
+        // Quantiza pra não redesenhar 60×/s sem mudança perceptível.
+        const key =
+          Math.round(rgb[0] * 24) +
+          ":" +
+          Math.round(rgb[1] * 24) +
+          ":" +
+          Math.round(rgb[2] * 24);
+        if (key !== p.lastPaintKey) {
+          p.lastPaintKey = key;
+          world.paintPinTexture(p.tex, p.def.art, rgb);
         }
       }
     }
