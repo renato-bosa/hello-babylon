@@ -186,10 +186,48 @@ export function installScene(app, world) {
       }
     } else {
       const roadWidth = features.roadWidth || 14;
-      world.roadPieces.push(...app.createContinuousRoad(
-        world.scene, worldPath, world.roadMat, world.edgeMat, roadWidth,
-        { closed: !!features.ovalArena, dashStep: worldStep }
-      ));
+      const hasBridge =
+        !!(world.track.branches && world.track.branches.bridgePath3D);
+      world.roadPieces.push(
+        ...app.createContinuousRoad(
+          world.scene,
+          worldPath,
+          world.roadMat,
+          world.edgeMat,
+          roadWidth,
+          {
+            closed: !!features.ovalArena,
+            dashStep: worldStep,
+            // Corta bordas que invadem a ponte no fork/merge.
+            edgeCullPaths: hasBridge
+              ? [
+                  {
+                    path: world.track.branches.bridgePath3D,
+                    width: roadWidth,
+                  },
+                ]
+              : null,
+          }
+        )
+      );
+      // Ramal da ponte (Jungle Rush): asfalto extra no Path3D da bridge.
+      if (hasBridge) {
+        world.roadPieces.push(
+          ...app.createContinuousRoad(
+            world.scene,
+            world.track.branches.bridgePath3D,
+            world.roadMat,
+            world.edgeMat,
+            roadWidth,
+            {
+              closed: false,
+              dashStep: step,
+              // Corta bordas que invadem o tronco/curvas no fork/merge.
+              edgeCullPaths: [{ path: worldPath, width: roadWidth }],
+            }
+          )
+        );
+      }
     }
 
     world.finishSample = app.samplePath(world.path3D, world.track.finishDist);
@@ -250,6 +288,83 @@ export function installScene(app, world) {
 
     // Pads de velocidade (ex.: Neon Oval)
     world.buildSpeedPads();
+
+    // Jungle Rush: coqueiros no ramal curvo + estrutura da ponte
+    if (features.jungle && world.track.branches) {
+      const br = world.track.branches;
+      const roadHalf = (features.roadWidth || 14) * 0.5;
+      let palmId = 0;
+      for (let d = br.forkDist + 8; d < br.mergeDist - 8; d += 11) {
+        const sample = app.samplePath(world.path3D, d);
+        [-1, 1].forEach(function (dir) {
+          // Mais densos no lado externo das curvas (esquerda do circuito)
+          if (dir === br.curvySide || d % 22 < 11) {
+            const pos = sample.position.add(
+              sample.binormal.scale(dir * (roadHalf + 3.8 + (palmId % 3) * 0.7))
+            );
+            pos.y = sample.position.y;
+            world.buildingGroups.push(
+              app.createPalmTree(world.scene, pos, palmId++)
+            );
+          }
+        });
+      }
+      // Alguns coqueiros também na aproximação
+      for (let d = Math.max(world.track.startDist + 20, br.forkDist - 70); d < br.forkDist - 5; d += 16) {
+        const sample = app.samplePath(world.path3D, d);
+        const dir = br.curvySide;
+        const pos = sample.position.add(
+          sample.binormal.scale(dir * (roadHalf + 4.5))
+        );
+        world.buildingGroups.push(
+          app.createPalmTree(world.scene, pos, palmId++)
+        );
+      }
+
+      if (!world.bridgeDeckMat) {
+        world.bridgeDeckMat = new BABYLON.StandardMaterial(
+          "bridgeDeckMat",
+          world.scene
+        );
+        world.bridgeDeckMat.diffuseColor = new BABYLON.Color3(0.35, 0.22, 0.12);
+        world.bridgeDeckMat.emissiveColor = new BABYLON.Color3(0.12, 0.06, 0.03);
+      }
+      if (!world.bridgeRailMat) {
+        world.bridgeRailMat = app.makeNeonMaterial(
+          "bridgeRailMat",
+          world.scene,
+          new BABYLON.Color3(0.35, 0.95, 0.45),
+          0.7
+        );
+      }
+      if (!world.bridgePostMat) {
+        world.bridgePostMat = new BABYLON.StandardMaterial(
+          "bridgePostMat",
+          world.scene
+        );
+        world.bridgePostMat.diffuseColor = new BABYLON.Color3(0.2, 0.2, 0.24);
+        world.bridgePostMat.emissiveColor = new BABYLON.Color3(0.05, 0.06, 0.08);
+      }
+      const bridgeMats = {
+        deck: world.bridgeDeckMat,
+        rail: world.bridgeRailMat,
+        post: world.bridgePostMat,
+      };
+      const bridgePath = br.bridgePath3D;
+      const bridgeLen = bridgePath.length();
+      let segId = 0;
+      for (let d = 4; d < bridgeLen - 4; d += 8) {
+        world.beachProps.push(
+          app.createBridgeSegment(
+            world.scene,
+            app.samplePath(bridgePath, d),
+            segId++,
+            bridgeMats,
+            features.roadWidth || 14
+          )
+        );
+      }
+    }
 
     // Oval speedway: arquibancada/muro visual + gramado interno
     if (features.ovalArena) {

@@ -10,6 +10,9 @@ export function installScene(app, world) {
     racer.mesh.rotation.z = 0;
     racer.speed = 0;
     racer.padMult = 1;
+    racer.branchId = null;
+    racer.branchDist = null;
+    racer.branchDone = false;
     racer.distAlong = app.distanceAlongPath(world.path3D, racer.mesh.position);
     racer.lapsCompleted = 0;
     racer.lapBacktracks = 0;

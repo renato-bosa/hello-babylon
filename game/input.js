@@ -52,9 +52,15 @@ export function installScene(app, world) {
             ? " · pin"
             : " · E pin"
           : "";
+      const branchHint =
+        world.track && world.track.branches
+          ? touch
+            ? " · escolha o lado na bifurcação"
+            : " · na bifurcação: esquerda curvas / direita ponte"
+          : "";
       hint.textContent = touch
-        ? "▲ acelerar · ▼ frear · ← → virar" + pinHint
-        : "↑ acelerar · ↓ frear · ← → virar" + pinHint;
+        ? "▲ acelerar · ▼ frear · ← → virar" + pinHint + branchHint
+        : "↑ acelerar · ↓ frear · ← → virar" + pinHint + branchHint;
     }
     if (typeof world.syncPinMobileButton === "function") {
       world.syncPinMobileButton();

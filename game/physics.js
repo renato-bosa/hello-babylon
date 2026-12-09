@@ -43,6 +43,71 @@ export function installScene(app, world) {
     racer.flashMats = entries;
   };
 
+  world.resolveRacerBranch = function resolveRacerBranch(racer, lateral) {
+    const br = world.track && world.track.branches;
+    if (!br) return false;
+    let switchedToBridge = false;
+
+    if (racer.branchDone) return false;
+    // Ponte sai sozinha no fim do Path3D — não cortar no meio.
+    if (racer.branchId === "bridge") return false;
+
+    if (racer.branchId === "curvy" && racer.distAlong >= br.mergeDist - 8) {
+      racer.branchId = null;
+      racer.branchDist = null;
+      racer.branchDone = true;
+      return false;
+    }
+    if (racer.branchId === "curvy") return false;
+
+    // Passou do merge sem ramal ativo: só marca como resolvido.
+    if (racer.distAlong >= br.mergeDist - 12) {
+      racer.branchDone = true;
+      return false;
+    }
+
+    const nearFork =
+      racer.distAlong > br.forkDist - 32 &&
+      racer.distAlong < br.forkDist + 22;
+    // Só trava o ramal logo após o fork — nunca de novo no merge.
+    const lockWindow =
+      racer.distAlong >= br.forkDist + 4 &&
+      racer.distAlong < br.forkDist + 36;
+    const enterBridge = function () {
+      // Sem teleporte: só troca o Path3D; o asfalto já se encosta no fork.
+      racer.branchId = "bridge";
+      racer.branchDist = app.distanceAlongPath(
+        br.bridgePath3D,
+        racer.mesh.position
+      );
+      if (racer.branchDist > br.bridgeLength * 0.2) {
+        racer.branchDist = Math.min(racer.branchDist, 12);
+      }
+      switchedToBridge = true;
+    };
+
+    if (nearFork) {
+      if (lateral * br.bridgeSide > 1.45) {
+        enterBridge();
+        return switchedToBridge;
+      }
+      if (lateral * br.curvySide > 1.45) {
+        racer.branchId = "curvy";
+        return false;
+      }
+    }
+
+    if (lockWindow) {
+      const preferBridge =
+        racer.preferredBranch === "bridge" ||
+        (racer.preferredBranch !== "curvy" &&
+          (lateral || 0) * br.bridgeSide >= 0);
+      if (preferBridge) enterBridge();
+      else racer.branchId = "curvy";
+    }
+    return switchedToBridge;
+  };
+
   world.setRacerCollisionFlash = function setRacerCollisionFlash(racer, on) {
     if (!!racer.collisionFlashOn === !!on) return;
     world.cacheRacerFlashMats(racer);
@@ -159,7 +224,47 @@ export function installScene(app, world) {
     let sampleOnPath;
     let movingForwardOnLoop = true;
     let crossedLoopForward = false;
-    if (world.track.closedPath3D) {
+    const branches = world.track.branches;
+
+    const projectBridge = function () {
+      const bridge = branches.bridgePath3D;
+      if (racer.branchDist == null) {
+        racer.branchDist = app.distanceAlongPath(bridge, racer.mesh.position);
+      } else {
+        racer.branchDist = app.distanceAlongPathHinted(
+          bridge,
+          racer.mesh.position,
+          racer.branchDist,
+          25,
+          90
+        );
+      }
+      const bridgeLen = Math.max(1, bridge.length());
+      const frac = Math.max(0, Math.min(1, racer.branchDist / bridgeLen));
+      racer.distAlong =
+        branches.forkDist + frac * (branches.mergeDist - branches.forkDist);
+      racer.pathHint = racer.distAlong;
+      sampleOnPath = app.samplePath(bridge, racer.branchDist);
+      if (frac >= 0.93) {
+        // Sem teleporte: ponte e tronco se encontram no merge; só troca o path.
+        racer.branchId = null;
+        racer.branchDist = null;
+        racer.branchDone = true;
+        racer.distAlong = app.distanceAlongPathHinted(
+          world.path3D,
+          racer.mesh.position,
+          branches.mergeDist,
+          50,
+          50
+        );
+        racer.pathHint = racer.distAlong;
+        sampleOnPath = app.samplePath(world.path3D, racer.distAlong);
+      }
+    };
+
+    if (branches && racer.branchId === "bridge") {
+      projectBridge();
+    } else if (world.track.closedPath3D) {
       const loop = world.track.closedPath3D;
       const loopLength = loop.length();
       const distance = app.distanceAlongPath(loop, racer.mesh.position);
@@ -196,13 +301,28 @@ export function installScene(app, world) {
     }
 
     sampleOnPath = sampleOnPath || app.samplePath(world.path3D, racer.distAlong);
-    const closest = sampleOnPath.position;
-    const tan = sampleOnPath.tangent;
-    const side = sampleOnPath.binormal;
-    const lateral = BABYLON.Vector3.Dot(
+    let closest = sampleOnPath.position;
+    let tan = sampleOnPath.tangent;
+    let side = sampleOnPath.binormal;
+    let lateral = BABYLON.Vector3.Dot(
       racer.mesh.position.subtract(closest),
       side
     );
+
+    if (
+      branches &&
+      !world.track.closedPath3D &&
+      world.resolveRacerBranch(racer, lateral)
+    ) {
+      projectBridge();
+      closest = sampleOnPath.position;
+      tan = sampleOnPath.tangent;
+      side = sampleOnPath.binormal;
+      lateral = BABYLON.Vector3.Dot(
+        racer.mesh.position.subtract(closest),
+        side
+      );
+    }
 
     const laneLimit = app.getActiveLaneLimit();
     const hittingWall = Math.abs(lateral) > laneLimit;

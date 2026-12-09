@@ -13,6 +13,7 @@ export function installApp(app) {
     const length = path.length();
     const half = width / 2;
     const { closed, dashStep } = options;
+    const edgeCullPaths = options.edgeCullPaths || null;
     // Blocos espaciais mantêm o descarte fora da câmera. As seções nas emendas
     // são compartilhadas; não há retângulos sobrepostos nas curvas.
     const chunkLength = 112;
@@ -29,6 +30,7 @@ export function installApp(app) {
     const point = (s, x, y) => s.position.add(s.side.scale(x)).add(s.up.scale(y));
     const buffer = () => ({ positions: [], indices: [], normals: [] });
     const strip = (data, sections, x1, y1, x2, y2) => {
+      if (!sections || sections.length < 2) return;
       const offset = data.positions.length / 3;
       sections.forEach(s => {
         data.positions.push(...point(s, x1, y1).asArray(), ...point(s, x2, y2).asArray());
@@ -38,7 +40,60 @@ export function installApp(app) {
         data.indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
       }
     };
+    // Borda entra no outro asfalto (fork/merge)? Corta esse trecho.
+    const edgeAllowedAt = (distance, sideSign) => {
+      if (!edgeCullPaths || !edgeCullPaths.length) return true;
+      const clamped = Math.max(0, Math.min(length, distance));
+      const sample = app.samplePath(path, clamped);
+      const edgePos = sample.position.add(sample.binormal.scale(sideSign * half));
+      for (let c = 0; c < edgeCullPaths.length; c++) {
+        const cull = edgeCullPaths[c];
+        if (!cull || !cull.path) continue;
+        const cullHalf = (cull.width || width) * 0.5;
+        const along = app.distanceAlongPath(cull.path, edgePos);
+        const closest = app.samplePath(cull.path, along);
+        const lateral = Math.abs(
+          BABYLON.Vector3.Dot(
+            edgePos.subtract(closest.position),
+            closest.binormal
+          )
+        );
+        const near = BABYLON.Vector3.Distance(edgePos, closest.position);
+        // Folga: corta um pouco antes de invadir o miolo do outro trecho.
+        if (lateral < cullHalf - 0.35 && near < cullHalf + 1.25) {
+          return false;
+        }
+      }
+      return true;
+    };
+    const stripEdgeSide = (data, sections, dists, sideSign) => {
+      const left = sideSign * half - 0.125;
+      const right = sideSign * half + 0.125;
+      if (!edgeCullPaths || !edgeCullPaths.length) {
+        strip(data, sections, left, 0, left, 0.2);
+        strip(data, sections, left, 0.2, right, 0.2);
+        strip(data, sections, right, 0.2, right, 0);
+        strip(data, sections, right, 0, left, 0);
+        return;
+      }
+      let run = [];
+      const flush = () => {
+        if (run.length >= 2) {
+          strip(data, run, left, 0, left, 0.2);
+          strip(data, run, left, 0.2, right, 0.2);
+          strip(data, run, right, 0.2, right, 0);
+          strip(data, run, right, 0, left, 0);
+        }
+        run = [];
+      };
+      for (let i = 0; i < sections.length; i++) {
+        if (edgeAllowedAt(dists[i], sideSign)) run.push(sections[i]);
+        else flush();
+      }
+      flush();
+    };
     const mesh = (name, data, material, parent) => {
+      if (!data.indices.length) return null;
       const result = new BABYLON.Mesh(name, scene);
       for (let i = 0; i < data.positions.length; i += 3) {
         data.positions[i] -= parent.position.x;
@@ -59,13 +114,20 @@ export function installApp(app) {
     const dashBox = BABYLON.VertexData.CreateBox({ width: 0.2, height: 0.05, depth: 3 });
     const groups = [];
     let previous = section(start);
+    let previousDist = start;
     let dashIndex = 0;
     for (let from = start; from < end; from += chunkLength) {
       const to = Math.min(end, from + chunkLength);
       const count = Math.ceil((to - from) / sampleStep);
       const sections = [previous];
-      for (let i = 1; i <= count; i++) sections.push(section(from + (to - from) * i / count));
+      const dists = [previousDist];
+      for (let i = 1; i <= count; i++) {
+        const d = from + ((to - from) * i) / count;
+        sections.push(section(d));
+        dists.push(d);
+      }
       previous = sections[sections.length - 1];
+      previousDist = dists[dists.length - 1];
       const id = groups.length;
       const group = new BABYLON.TransformNode("roadPiece_" + id, scene);
       group.position.copyFrom(sections[0].position);
@@ -73,14 +135,8 @@ export function installApp(app) {
       strip(road, sections, -half, 0, half, 0);
       mesh("road_" + id, road, roadMat, group);
       const edges = buffer();
-      for (const side of [-1, 1]) {
-        const left = side * half - 0.125;
-        const right = side * half + 0.125;
-        strip(edges, sections, left, 0, left, 0.2);
-        strip(edges, sections, left, 0.2, right, 0.2);
-        strip(edges, sections, right, 0.2, right, 0);
-        strip(edges, sections, right, 0, left, 0);
-      }
+      stripEdgeSide(edges, sections, dists, -1);
+      stripEdgeSide(edges, sections, dists, 1);
       // Bordas e marcações usam o mesmo material e o mesmo trecho espacial.
       // Compartilhar o mesh elimina uma chamada de desenho por trecho.
       const dashes = edges;
@@ -578,6 +634,118 @@ export function installApp(app) {
     snow.position.set(side * 10.2, 0.02, 0);
     snow.material = snowMat;
     snow.parent = group;
+    return group;
+  };
+
+  app.createPalmTree = function createPalmTree(scene, position, id) {
+    const group = new BABYLON.TransformNode("palm_" + id, scene);
+    group.position.copyFrom(position);
+
+    const trunkMat = new BABYLON.StandardMaterial("palmTrunk_" + id, scene);
+    trunkMat.diffuseColor = new BABYLON.Color3(0.42, 0.28, 0.12);
+    trunkMat.emissiveColor = new BABYLON.Color3(0.1, 0.05, 0.02);
+
+    const leafMat = app.makeNeonMaterial(
+      "palmLeaf_" + id,
+      scene,
+      new BABYLON.Color3(0.2, 0.75, 0.28),
+      0.4
+    );
+    const nutMat = app.makeNeonMaterial(
+      "palmNut_" + id,
+      scene,
+      new BABYLON.Color3(0.45, 0.25, 0.08),
+      0.25
+    );
+
+    const trunkH = 4.2 + (id % 3) * 0.35;
+    const trunk = BABYLON.MeshBuilder.CreateCylinder(
+      "palmTrunkMesh_" + id,
+      {
+        diameterTop: 0.28,
+        diameterBottom: 0.48,
+        height: trunkH,
+        tessellation: 8,
+      },
+      scene
+    );
+    trunk.position.y = trunkH / 2;
+    trunk.material = trunkMat;
+    trunk.parent = group;
+
+    for (let i = 0; i < 5; i++) {
+      const frond = BABYLON.MeshBuilder.CreateBox(
+        "palmFrond_" + id + "_" + i,
+        { width: 0.22, height: 0.08, depth: 2.6 + (i % 2) * 0.35 },
+        scene
+      );
+      const ang = (i / 5) * Math.PI * 2;
+      frond.position.set(
+        Math.sin(ang) * 0.35,
+        trunkH + 0.1,
+        Math.cos(ang) * 0.35
+      );
+      frond.rotation.y = ang;
+      frond.rotation.x = -0.55;
+      frond.material = leafMat;
+      frond.parent = group;
+    }
+
+    const nut = BABYLON.MeshBuilder.CreateSphere(
+      "palmNut_" + id,
+      { diameter: 0.35, segments: 5 },
+      scene
+    );
+    nut.position.set(0.25, trunkH - 0.35, 0.1);
+    nut.material = nutMat;
+    nut.parent = group;
+
+    return group;
+  };
+
+  app.createBridgeSegment = function createBridgeSegment(
+    scene,
+    sample,
+    id,
+    mats,
+    roadWidth
+  ) {
+    const group = new BABYLON.TransformNode("bridgeSeg_" + id, scene);
+    group.position.copyFrom(sample.position);
+    group.rotation.y = app.yawFromTangent(sample.tangent);
+    group.rotation.x = app.pitchFromTangent(sample.tangent);
+
+    const half = (roadWidth || 14) * 0.5;
+    // Deck visual sob a faixa (asfalto já vem do createContinuousRoad).
+    const plank = BABYLON.MeshBuilder.CreateBox(
+      "bridgePlank_" + id,
+      { width: (roadWidth || 14) + 0.8, height: 0.22, depth: 8.5 },
+      scene
+    );
+    plank.position.y = -0.22;
+    plank.material = mats.deck;
+    plank.parent = group;
+
+    [-1, 1].forEach(function (side) {
+      const rail = BABYLON.MeshBuilder.CreateBox(
+        "bridgeRail_" + id + "_" + side,
+        { width: 0.18, height: 0.85, depth: 8.2 },
+        scene
+      );
+      rail.position.set(side * (half - 0.15), 0.45, 0);
+      rail.material = mats.rail;
+      rail.parent = group;
+
+      const post = BABYLON.MeshBuilder.CreateBox(
+        "bridgePost_" + id + "_" + side,
+        { width: 0.28, height: 2.2, depth: 0.28 },
+        scene
+      );
+      post.position.set(side * (half + 0.2), -0.9, 0);
+      post.material = mats.post;
+      post.parent = group;
+    });
+
     return group;
   };
 

@@ -70,10 +70,60 @@ export function installApp(app) {
       closedPath3D = new BABYLON.Path3D(loopPoints, new BABYLON.Vector3(0, 1, 0));
     }
 
+    // Bifurcação: path3D passa pelo ramal curvo; bridgePath3D é a ponte alternativa.
+    let branches = null;
+    const branchFeat = feats.branches;
+    if (
+      branchFeat &&
+      Array.isArray(branchFeat.bridge) &&
+      branchFeat.bridge.length >= 2 &&
+      Array.isArray(branchFeat.forkPoint) &&
+      Array.isArray(branchFeat.mergePoint)
+    ) {
+      const bridgeControls = branchFeat.bridge.map(function (p) {
+        return new BABYLON.Vector3(p[0], p[1], p[2]);
+      });
+      const bridgeCurve = BABYLON.Curve3.CreateCatmullRomSpline(
+        bridgeControls,
+        20,
+        false
+      );
+      const bridgePath3D = new BABYLON.Path3D(
+        bridgeCurve.getPoints(),
+        new BABYLON.Vector3(0, 1, 0)
+      );
+      const forkPos = new BABYLON.Vector3(
+        branchFeat.forkPoint[0],
+        branchFeat.forkPoint[1],
+        branchFeat.forkPoint[2]
+      );
+      const mergePos = new BABYLON.Vector3(
+        branchFeat.mergePoint[0],
+        branchFeat.mergePoint[1],
+        branchFeat.mergePoint[2]
+      );
+      const forkDist = app.findDistNearPoint(path3D, forkPos, startDist);
+      const mergeDist = app.findDistNearPoint(
+        path3D,
+        mergePos,
+        forkDist + 40
+      );
+      branches = {
+        bridgePath3D: bridgePath3D,
+        forkDist: forkDist,
+        mergeDist: mergeDist,
+        curvySide: branchFeat.curvySide == null ? -1 : branchFeat.curvySide,
+        bridgeSide: branchFeat.bridgeSide == null ? 1 : branchFeat.bridgeSide,
+        bridgeLength: bridgePath3D.length(),
+        mainBranchLength: Math.max(1, mergeDist - forkDist),
+      };
+    }
+
     return {
       data: trackData,
       path3D: path3D,
       closedPath3D,
+      branches: branches,
       trackLength: path3D.length(),
       startDist: startDist,
       finishDist: finishDist,

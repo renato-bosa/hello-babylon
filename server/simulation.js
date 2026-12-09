@@ -7,7 +7,7 @@ import { createPhysicsSimulation } from "../game/network-physics.js";
 globalThis.BABYLON = BABYLON;
 const catalog = { window: {} };
 vm.createContext(catalog);
-export const TRACK_IDS = ["neon-circuit-1", "sunset-rush", "tunnel-rush", "praia-rush", "natal-race", "neon-oval"];
+export const TRACK_IDS = ["neon-circuit-1", "sunset-rush", "tunnel-rush", "praia-rush", "natal-race", "neon-oval", "jungle-rush"];
 for (const id of TRACK_IDS) {
   vm.runInContext(readFileSync(new URL(`../tracks/${id}.js`, import.meta.url), "utf8"), catalog);
 }
