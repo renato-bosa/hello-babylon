@@ -321,14 +321,6 @@ export function installScene(app, world) {
         );
       }
 
-      if (!world.bridgeDeckMat) {
-        world.bridgeDeckMat = new BABYLON.StandardMaterial(
-          "bridgeDeckMat",
-          world.scene
-        );
-        world.bridgeDeckMat.diffuseColor = new BABYLON.Color3(0.35, 0.22, 0.12);
-        world.bridgeDeckMat.emissiveColor = new BABYLON.Color3(0.12, 0.06, 0.03);
-      }
       if (!world.bridgeRailMat) {
         world.bridgeRailMat = app.makeNeonMaterial(
           "bridgeRailMat",
@@ -345,24 +337,57 @@ export function installScene(app, world) {
         world.bridgePostMat.diffuseColor = new BABYLON.Color3(0.2, 0.2, 0.24);
         world.bridgePostMat.emissiveColor = new BABYLON.Color3(0.05, 0.06, 0.08);
       }
+      if (!world.bridgePitMat) {
+        world.bridgePitMat = new BABYLON.StandardMaterial(
+          "bridgePitMat",
+          world.scene
+        );
+        world.bridgePitMat.diffuseColor = new BABYLON.Color3(0.02, 0.03, 0.04);
+        world.bridgePitMat.emissiveColor = new BABYLON.Color3(0.01, 0.015, 0.02);
+      }
+      if (!world.bridgePitLipMat) {
+        world.bridgePitLipMat = new BABYLON.StandardMaterial(
+          "bridgePitLipMat",
+          world.scene
+        );
+        world.bridgePitLipMat.diffuseColor = new BABYLON.Color3(0.1, 0.16, 0.08);
+        world.bridgePitLipMat.emissiveColor = new BABYLON.Color3(0.03, 0.06, 0.02);
+      }
       const bridgeMats = {
-        deck: world.bridgeDeckMat,
         rail: world.bridgeRailMat,
         post: world.bridgePostMat,
+      };
+      const chasmMats = {
+        pit: world.bridgePitMat,
+        lip: world.bridgePitLipMat,
       };
       const bridgePath = br.bridgePath3D;
       const bridgeLen = bridgePath.length();
       let segId = 0;
-      for (let d = 4; d < bridgeLen - 4; d += 8) {
+      // Vão + pilares no meio da ponte (não cola no fork/merge).
+      const chasmStart = Math.max(18, bridgeLen * 0.08);
+      const chasmEnd = Math.min(bridgeLen - 18, bridgeLen * 0.92);
+      for (let d = chasmStart; d < chasmEnd; d += 8) {
+        const sample = app.samplePath(bridgePath, d);
+        world.beachProps.push(
+          app.createBridgeChasm(
+            world.scene,
+            sample,
+            segId,
+            chasmMats,
+            features.roadWidth || 14
+          )
+        );
         world.beachProps.push(
           app.createBridgeSegment(
             world.scene,
-            app.samplePath(bridgePath, d),
-            segId++,
+            sample,
+            segId,
             bridgeMats,
             features.roadWidth || 14
           )
         );
+        segId += 1;
       }
     }
 

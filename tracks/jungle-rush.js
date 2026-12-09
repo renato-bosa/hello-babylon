@@ -1,7 +1,6 @@
 /**
  * Jungle Rush — bifuração no meio:
- * esquerda = curvas com coqueiros; direita = ponte reta elevada.
- * Ponte começa/termina no mesmo ponto do tronco (asfaltos se encostam).
+ * esquerda = curvas com coqueiros; direita = ponte plana (buraco embaixo).
  */
 (function (global) {
   global.NEON_RUSH_TRACKS = global.NEON_RUSH_TRACKS || {};
@@ -26,12 +25,12 @@
       [0, 0, 175],
 
       // --- Ramal curvo (esquerda) ---
-      [-24, 0, 210],
-      [-50, 0, 255],
-      [-62, 0, 305],
-      [-48, 0, 350],
-      [-24, 0, 395],
-      [-6, 0, 430],
+      [-28, 0, 205],
+      [-52, 0, 250],
+      [-64, 0, 300],
+      [-50, 0, 348],
+      [-26, 0, 392],
+      [-8, 0, 428],
       // Merge compartilhado com a ponte
       [0, 0, 460],
 
@@ -60,15 +59,15 @@
         mergePoint: [0, 0, 460],
         curvySide: -1,
         bridgeSide: 1,
-        // Mesmo início/fim do tronco; sobe no meio e desce de volta.
+        // Ponte 100% no chão (y=0); o “vão” é visual embaixo.
         bridge: [
           [0, 0, 175],
-          [14, 0.6, 205],
-          [28, 2.2, 250],
-          [34, 3.8, 300],
-          [34, 3.8, 350],
-          [26, 2.4, 400],
-          [12, 0.7, 435],
+          [14, 0, 205],
+          [28, 0, 250],
+          [34, 0, 300],
+          [34, 0, 350],
+          [26, 0, 400],
+          [12, 0, 435],
           [0, 0, 460],
         ],
       },

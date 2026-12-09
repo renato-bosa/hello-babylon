@@ -74,15 +74,19 @@ export function installScene(app, world) {
       racer.distAlong >= br.forkDist + 4 &&
       racer.distAlong < br.forkDist + 36;
     const enterBridge = function () {
-      // Sem teleporte: só troca o Path3D; o asfalto já se encosta no fork.
+      // Só troca o Path3D — sem puxar posição nem “pular” ao longo da ponte.
       racer.branchId = "bridge";
-      racer.branchDist = app.distanceAlongPath(
+      let along = app.distanceAlongPath(
         br.bridgePath3D,
         racer.mesh.position
       );
-      if (racer.branchDist > br.bridgeLength * 0.2) {
-        racer.branchDist = Math.min(racer.branchDist, 12);
+      const probe = app.samplePath(br.bridgePath3D, along);
+      if (
+        BABYLON.Vector3.Distance(racer.mesh.position, probe.position) > 12
+      ) {
+        along = 0;
       }
+      racer.branchDist = along;
       switchedToBridge = true;
     };
 

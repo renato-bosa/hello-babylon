@@ -14,6 +14,7 @@ export function installApp(app) {
     const half = width / 2;
     const { closed, dashStep } = options;
     const edgeCullPaths = options.edgeCullPaths || null;
+    const roadCullPaths = options.roadCullPaths || null;
     // Blocos espaciais mantêm o descarte fora da câmera. As seções nas emendas
     // são compartilhadas; não há retângulos sobrepostos nas curvas.
     const chunkLength = 112;
@@ -40,31 +41,51 @@ export function installApp(app) {
         data.indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
       }
     };
+    // Distância horizontal (ignora altura da ponte) para achar sobreposição no chão.
+    const overlapsOtherRoad = (worldPos, cullList, slack) => {
+      if (!cullList || !cullList.length) return false;
+      const pad = slack == null ? 0 : slack;
+      for (let c = 0; c < cullList.length; c++) {
+        const cull = cullList[c];
+        if (!cull || !cull.path) continue;
+        const cullHalf = (cull.width || width) * 0.5;
+        const along = app.distanceAlongPath(cull.path, worldPos);
+        const closest = app.samplePath(cull.path, along);
+        const delta = worldPos.subtract(closest.position);
+        const lateral = Math.abs(BABYLON.Vector3.Dot(delta, closest.binormal));
+        const horiz = Math.sqrt(delta.x * delta.x + delta.z * delta.z);
+        if (lateral < cullHalf - 0.2 + pad && horiz < cullHalf + 1.6 + pad) {
+          return true;
+        }
+      }
+      return false;
+    };
     // Borda entra no outro asfalto (fork/merge)? Corta esse trecho.
     const edgeAllowedAt = (distance, sideSign) => {
       if (!edgeCullPaths || !edgeCullPaths.length) return true;
       const clamped = Math.max(0, Math.min(length, distance));
       const sample = app.samplePath(path, clamped);
       const edgePos = sample.position.add(sample.binormal.scale(sideSign * half));
-      for (let c = 0; c < edgeCullPaths.length; c++) {
-        const cull = edgeCullPaths[c];
-        if (!cull || !cull.path) continue;
-        const cullHalf = (cull.width || width) * 0.5;
-        const along = app.distanceAlongPath(cull.path, edgePos);
-        const closest = app.samplePath(cull.path, along);
-        const lateral = Math.abs(
-          BABYLON.Vector3.Dot(
-            edgePos.subtract(closest.position),
-            closest.binormal
-          )
-        );
-        const near = BABYLON.Vector3.Distance(edgePos, closest.position);
-        // Folga: corta um pouco antes de invadir o miolo do outro trecho.
-        if (lateral < cullHalf - 0.35 && near < cullHalf + 1.25) {
-          return false;
-        }
+      return !overlapsOtherRoad(edgePos, edgeCullPaths, 0.15);
+    };
+    // Asfalto da ponte por cima do tronco? Corta até abrir de lado.
+    const roadAllowedAt = (distance) => {
+      if (!roadCullPaths || !roadCullPaths.length) return true;
+      const clamped = Math.max(0, Math.min(length, distance));
+      const sample = app.samplePath(path, clamped);
+      return !overlapsOtherRoad(sample.position, roadCullPaths, 0.55);
+    };
+    const stripRuns = (data, sections, dists, allowedFn, x1, y1, x2, y2) => {
+      let run = [];
+      const flush = () => {
+        if (run.length >= 2) strip(data, run, x1, y1, x2, y2);
+        run = [];
+      };
+      for (let i = 0; i < sections.length; i++) {
+        if (allowedFn(dists[i])) run.push(sections[i]);
+        else flush();
       }
-      return true;
+      flush();
     };
     const stripEdgeSide = (data, sections, dists, sideSign) => {
       const left = sideSign * half - 0.125;
@@ -76,21 +97,11 @@ export function installApp(app) {
         strip(data, sections, right, 0, left, 0);
         return;
       }
-      let run = [];
-      const flush = () => {
-        if (run.length >= 2) {
-          strip(data, run, left, 0, left, 0.2);
-          strip(data, run, left, 0.2, right, 0.2);
-          strip(data, run, right, 0.2, right, 0);
-          strip(data, run, right, 0, left, 0);
-        }
-        run = [];
-      };
-      for (let i = 0; i < sections.length; i++) {
-        if (edgeAllowedAt(dists[i], sideSign)) run.push(sections[i]);
-        else flush();
-      }
-      flush();
+      const allowed = (d) => edgeAllowedAt(d, sideSign);
+      stripRuns(data, sections, dists, allowed, left, 0, left, 0.2);
+      stripRuns(data, sections, dists, allowed, left, 0.2, right, 0.2);
+      stripRuns(data, sections, dists, allowed, right, 0.2, right, 0);
+      stripRuns(data, sections, dists, allowed, right, 0, left, 0);
     };
     const mesh = (name, data, material, parent) => {
       if (!data.indices.length) return null;
@@ -132,7 +143,11 @@ export function installApp(app) {
       const group = new BABYLON.TransformNode("roadPiece_" + id, scene);
       group.position.copyFrom(sections[0].position);
       const road = buffer();
-      strip(road, sections, -half, 0, half, 0);
+      if (roadCullPaths && roadCullPaths.length) {
+        stripRuns(road, sections, dists, roadAllowedAt, -half, 0, half, 0);
+      } else {
+        strip(road, sections, -half, 0, half, 0);
+      }
       mesh("road_" + id, road, roadMat, group);
       const edges = buffer();
       stripEdgeSide(edges, sections, dists, -1);
@@ -141,7 +156,12 @@ export function installApp(app) {
       // Compartilhar o mesh elimina uma chamada de desenho por trecho.
       const dashes = edges;
       while (dashIndex * dashStep < Math.min(to, length)) {
-        const sample = app.samplePath(path, dashIndex++ * dashStep);
+        const dashAt = dashIndex * dashStep;
+        dashIndex += 1;
+        if (roadCullPaths && roadCullPaths.length && !roadAllowedAt(dashAt)) {
+          continue;
+        }
+        const sample = app.samplePath(path, dashAt);
         const rotation = BABYLON.Quaternion.RotationYawPitchRoll(
           app.yawFromTangent(sample.tangent), app.pitchFromTangent(sample.tangent), 0
         );
@@ -716,15 +736,7 @@ export function installApp(app) {
     group.rotation.x = app.pitchFromTangent(sample.tangent);
 
     const half = (roadWidth || 14) * 0.5;
-    // Deck visual sob a faixa (asfalto já vem do createContinuousRoad).
-    const plank = BABYLON.MeshBuilder.CreateBox(
-      "bridgePlank_" + id,
-      { width: (roadWidth || 14) + 0.8, height: 0.22, depth: 8.5 },
-      scene
-    );
-    plank.position.y = -0.22;
-    plank.material = mats.deck;
-    plank.parent = group;
+    // Guarda-corpo + pilares descendo no vão (pista fica plana).
 
     [-1, 1].forEach(function (side) {
       const rail = BABYLON.MeshBuilder.CreateBox(
@@ -738,12 +750,50 @@ export function installApp(app) {
 
       const post = BABYLON.MeshBuilder.CreateBox(
         "bridgePost_" + id + "_" + side,
-        { width: 0.28, height: 2.2, depth: 0.28 },
+        { width: 0.32, height: 5.2, depth: 0.32 },
         scene
       );
-      post.position.set(side * (half + 0.2), -0.9, 0);
+      post.position.set(side * (half + 0.35), -2.4, 0);
       post.material = mats.post;
       post.parent = group;
+    });
+
+    return group;
+  };
+
+  // Vão escuro sob a ponte (acompanha o trecho inteiro).
+  app.createBridgeChasm = function createBridgeChasm(
+    scene,
+    sample,
+    id,
+    mats,
+    roadWidth
+  ) {
+    const group = new BABYLON.TransformNode("bridgeChasm_" + id, scene);
+    group.position.copyFrom(sample.position);
+    group.rotation.y = app.yawFromTangent(sample.tangent);
+    group.rotation.x = app.pitchFromTangent(sample.tangent);
+
+    const pitW = (roadWidth || 14) + 10;
+    const pit = BABYLON.MeshBuilder.CreateBox(
+      "bridgePit_" + id,
+      { width: pitW, height: 4.5, depth: 9 },
+      scene
+    );
+    pit.position.y = -2.4;
+    pit.material = mats.pit;
+    pit.parent = group;
+
+    // Beiradas do buraco (grama/terra escura)
+    [-1, 1].forEach(function (side) {
+      const lip = BABYLON.MeshBuilder.CreateBox(
+        "bridgePitLip_" + id + "_" + side,
+        { width: 2.2, height: 0.35, depth: 9 },
+        scene
+      );
+      lip.position.set(side * (pitW * 0.5 - 0.4), -0.12, 0);
+      lip.material = mats.lip;
+      lip.parent = group;
     });
 
     return group;
