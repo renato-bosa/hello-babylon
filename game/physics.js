@@ -249,20 +249,29 @@ export function installScene(app, world) {
         branches.forkDist + frac * (branches.mergeDist - branches.forkDist);
       racer.pathHint = racer.distAlong;
       sampleOnPath = app.samplePath(bridge, racer.branchDist);
-      if (frac >= 0.93) {
-        // Sem teleporte: ponte e tronco se encontram no merge; só troca o path.
-        racer.branchId = null;
-        racer.branchDist = null;
-        racer.branchDone = true;
-        racer.distAlong = app.distanceAlongPathHinted(
-          world.path3D,
-          racer.mesh.position,
-          branches.mergeDist,
-          50,
-          50
-        );
-        racer.pathHint = racer.distAlong;
-        sampleOnPath = app.samplePath(world.path3D, racer.distAlong);
+      // Só solta no fim real da ponte — cedo demais o clamp do tronco puxa de lado.
+      if (frac >= 0.97) {
+        const endSample = app.samplePath(bridge, bridgeLen);
+        const nearEnd =
+          BABYLON.Vector3.Distance(
+            racer.mesh.position,
+            endSample.position
+          ) < 7;
+        if (nearEnd || frac >= 0.995) {
+          racer.branchId = null;
+          racer.branchDist = null;
+          racer.branchDone = true;
+          racer.branchExitGrace = 0.6;
+          racer.distAlong = app.distanceAlongPathHinted(
+            world.path3D,
+            racer.mesh.position,
+            branches.mergeDist,
+            60,
+            40
+          );
+          racer.pathHint = racer.distAlong;
+          // Mantém sample da ponte neste frame (evita puxão lateral na troca).
+        }
       }
     };
 
@@ -328,7 +337,13 @@ export function installScene(app, world) {
       );
     }
 
-    const laneLimit = app.getActiveLaneLimit();
+    if (racer.branchExitGrace > 0) {
+      racer.branchExitGrace -= dt;
+    }
+    // Folga após sair da ponte: não “teleporta” de volta ao centro do tronco.
+    const laneLimit =
+      app.getActiveLaneLimit() +
+      (racer.branchExitGrace > 0 ? 12 : 0);
     const hittingWall = Math.abs(lateral) > laneLimit;
     if (hittingWall) {
       const excess = Math.abs(lateral) - laneLimit;

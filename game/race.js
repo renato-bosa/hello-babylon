@@ -13,6 +13,7 @@ export function installScene(app, world) {
     racer.branchId = null;
     racer.branchDist = null;
     racer.branchDone = false;
+    racer.branchExitGrace = 0;
     racer.distAlong = app.distanceAlongPath(world.path3D, racer.mesh.position);
     racer.lapsCompleted = 0;
     racer.lapBacktracks = 0;

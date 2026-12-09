@@ -28,6 +28,7 @@ export function installScene(app, world) {
       branchId: null,
       branchDist: null,
       branchDone: false,
+      branchExitGrace: 0,
       preferredBranch: aiStyle ? aiStyle.preferredBranch || null : null,
       lapsCompleted: 0,
       lapArmed: false,
